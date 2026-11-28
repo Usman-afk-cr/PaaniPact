@@ -29,3 +29,6 @@ Thumbs.db
 
 # Python databases and local files
 *.sqlite3
+
+# Local frontend environment
+frontend/.env.development
