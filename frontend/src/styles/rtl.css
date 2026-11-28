@@ -1,0 +1,125 @@
+/* ==========================================================================
+   Urdu typography + right-to-left (RTL) adjustments.
+
+   Most layout already uses logical CSS properties (inset-inline-start, padding-inline-end …)
+   which flip automatically when <html dir="rtl">. This file only contains the few things that
+   need an explicit RTL rule, plus the Urdu fonts.
+   ========================================================================== */
+
+/* Urdu fonts: Latin letters & digits stay in Inter (listed first), Urdu letters use Noto. */
+:root[lang='ur'] {
+  --font-sans: 'Inter', 'Noto Naskh Arabic', system-ui, sans-serif;
+  --font-heading: 'Inter', 'Noto Nastaliq Urdu', 'Noto Naskh Arabic', serif;
+  font-size: 106%; /* Urdu script reads better slightly larger */
+}
+
+:root[lang='ur'] body {
+  line-height: 1.75;
+}
+
+/* Nastaliq (the traditional Urdu style) for big headings only – it needs extra line height. */
+:root[lang='ur'] h1,
+:root[lang='ur'] .page-header__title,
+:root[lang='ur'] .brand__name-ur {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  line-height: 1.9;
+  letter-spacing: 0;
+}
+
+:root[lang='ur'] h2,
+:root[lang='ur'] h3,
+:root[lang='ur'] .card__title {
+  letter-spacing: 0;
+}
+
+/* Uppercase/letter-spacing make no sense for Urdu letters. */
+:root[lang='ur'] .nav-group__label,
+:root[lang='ur'] .panel-title,
+:root[lang='ur'] .details-subtitle,
+:root[lang='ur'] .table th,
+:root[lang='ur'] .settings-list__heading,
+:root[lang='ur'] .brand__tagline,
+:root[lang='ur'] .provider-details__category {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Keep numbers, phone numbers, IDs and codes left-to-right inside Urdu sentences. */
+.ltr,
+.mono,
+code,
+input[type='tel'],
+input[type='email'],
+input[type='number'],
+input[type='date'],
+input[type='time'],
+input[type='password'] {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+[dir='rtl'] input[type='tel'],
+[dir='rtl'] input[type='email'],
+[dir='rtl'] input[type='number'],
+[dir='rtl'] input[type='password'] {
+  text-align: end;
+}
+
+/* Charts and the map are drawn left-to-right (time flows left → right). */
+.chart-ltr,
+.recharts-wrapper,
+.service-map,
+.level-meter__track,
+.level-meter__scale,
+.zone__track {
+  direction: ltr;
+}
+
+/* Arrows / chevrons point the other way in RTL. */
+[dir='rtl'] .rtl-flip {
+  transform: scaleX(-1);
+}
+
+/* Toggle switch knob slides the other way. */
+[dir='rtl'] .toggle__input:checked + .toggle__track .toggle__thumb {
+  transform: translateX(-18px);
+}
+
+/* Select dropdown arrow sits on the left in RTL. */
+[dir='rtl'] select.input {
+  background-position: 17px 17px, 12px 17px;
+}
+
+/* Active navigation marker. */
+[dir='rtl'] .nav-link--active::before {
+  border-radius: 4px 0 0 4px;
+}
+
+/* Mobile sidebar drawer slides in from the right. */
+@media (max-width: 1024px) {
+  [dir='rtl'] .sidebar {
+    transform: translateX(100%);
+  }
+  [dir='rtl'] .sidebar--open {
+    transform: translateX(0);
+  }
+}
+
+/* Details panel slide-in animation direction. */
+[dir='rtl'] .nearby__details {
+  animation-name: details-in-rtl;
+}
+
+@keyframes details-in-rtl {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+
+/* Leaflet tooltips/popups contain translated text – align to the language direction. */
+[dir='rtl'] .leaflet-tooltip.map-tooltip {
+  direction: rtl;
+  text-align: right;
+}

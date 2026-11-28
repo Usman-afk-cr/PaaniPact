@@ -1,0 +1,93 @@
+import { daysFromToday, offset } from './seedUtils';
+
+/**
+ * MOCK DATA – registered tubewells. All names, numbers and locations are fictional.
+ * status: Available | Unavailable | Under maintenance · isListed=false hides it from farmers.
+ */
+const well = (id, ownerN, ownerName, ownerPhone, name, pos, extra) => ({
+  id,
+  ownerId: `user-owner-${ownerN}`,
+  ownerName,
+  ownerPhone,
+  name,
+  ...pos,
+  district: 'Faisalabad',
+  isListed: true,
+  createdAt: `${daysFromToday(-120)}T10:00:00.000Z`,
+  ...extra,
+});
+
+export const tubewellsSeed = [
+  well('TW-001', 1, 'Muhammad Ali', '0300-2222222', 'Ali Tubewell – Chak 207', offset(0.018, -0.022), {
+    address: 'Chak 207 RB, Jhang Road',
+    status: 'Available',
+    waterLevel: 'High',
+    pricePerHour: 1200,
+    flowRateCusec: 1.5,
+    powerSource: 'Electric',
+    depthFt: 220,
+    operatingHours: { open: '06:00', close: '18:00' },
+    rating: 4.7,
+    notes: 'Lined watercourse reaches Chak 206, 208 and 209.',
+  }),
+  well('TW-002', 1, 'Muhammad Ali', '0300-2222222', 'Ali Solar Tubewell – Chak 209', offset(0.031, -0.004), {
+    address: 'Chak 209 RB, near primary school',
+    status: 'Available',
+    waterLevel: 'Moderate',
+    pricePerHour: 1000,
+    flowRateCusec: 1.0,
+    powerSource: 'Solar',
+    depthFt: 190,
+    operatingHours: { open: '07:00', close: '17:00' },
+    rating: 4.5,
+    notes: 'Solar powered – best pressure between 10 AM and 3 PM.',
+  }),
+  well('TW-003', 2, 'Haji Bashir Ahmad', '0301-2222333', 'Haji Bashir Tubewell', offset(-0.026, 0.031), {
+    address: 'Chak 212 RB, Samundri Road',
+    status: 'Available',
+    waterLevel: 'Moderate',
+    pricePerHour: 1100,
+    flowRateCusec: 1.0,
+    powerSource: 'Solar',
+    depthFt: 180,
+    operatingHours: { open: '06:00', close: '18:00' },
+    rating: 4.4,
+    notes: '',
+  }),
+  well('TW-004', 3, 'Rana Tariq', '0302-2222444', 'Rana Farms Tubewell', offset(0.041, 0.012), {
+    address: 'Chak 66 JB, Sargodha Road',
+    status: 'Unavailable',
+    waterLevel: 'High',
+    pricePerHour: 1600,
+    flowRateCusec: 2.0,
+    powerSource: 'Diesel',
+    depthFt: 260,
+    operatingHours: { open: '06:00', close: '18:00' },
+    rating: 4.2,
+    notes: 'Fully booked during wheat sowing.',
+  }),
+  well('TW-005', 4, 'Sandhu Iqbal', '0303-2222555', 'Sandhu Solar Tubewell', offset(0.008, 0.058), {
+    address: 'Chak 5 JB, Khurrianwala',
+    status: 'Available',
+    waterLevel: 'High',
+    pricePerHour: 950,
+    flowRateCusec: 1.2,
+    powerSource: 'Solar',
+    depthFt: 240,
+    operatingHours: { open: '07:00', close: '17:00' },
+    rating: 4.8,
+    notes: 'New 25 kW solar system – no load-shedding.',
+  }),
+  well('TW-006', 5, 'Malik Nawaz', '0304-2222666', 'Malik Nawaz Tubewell', offset(-0.052, -0.038), {
+    address: 'Chak 240 RB, Satiana Road',
+    status: 'Under maintenance',
+    waterLevel: 'Low',
+    pricePerHour: 900,
+    flowRateCusec: 0.8,
+    powerSource: 'Electric',
+    depthFt: 150,
+    operatingHours: { open: '07:00', close: '19:00' },
+    rating: 3.9,
+    notes: 'Motor under repair.',
+  }),
+];

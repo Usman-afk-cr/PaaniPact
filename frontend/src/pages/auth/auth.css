@@ -1,0 +1,322 @@
+/* ==========================================================================
+   Login & registration pages
+   ========================================================================== */
+
+.auth {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.9fr) minmax(0, 1.4fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--color-bg);
+}
+
+.auth__brand {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-10);
+  overflow: hidden;
+  background: var(--color-primary-dark);
+  color: #fff;
+}
+
+/* Field-row pattern */
+.auth__brand::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(-60deg, transparent 0 22px, rgba(255, 255, 255, 0.05) 22px 24px);
+  pointer-events: none;
+}
+
+.auth__brand > * {
+  position: relative;
+  z-index: 1;
+}
+
+.auth__logo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.auth__logo .brand__logo {
+  background: #fff;
+  color: var(--color-primary-dark);
+}
+
+.auth__logo-text {
+  font-size: var(--text-xl);
+  font-weight: 700;
+}
+
+.auth__headline {
+  font-size: 2.1rem;
+  line-height: 1.25;
+  color: #fff;
+}
+
+.auth__subline {
+  margin-top: var(--space-3);
+  opacity: 0.85;
+  max-width: 420px;
+}
+
+.auth__features {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auth__features li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.auth__features li span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--color-yellow);
+}
+
+.auth__footnote {
+  font-size: var(--text-xs);
+  opacity: 0.7;
+}
+
+.auth__main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-5) var(--space-6) var(--space-10);
+  overflow-y: auto;
+}
+
+.auth__tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  width: 100%;
+  margin-bottom: var(--space-4);
+}
+
+.auth__card {
+  width: 100%;
+  max-width: 460px;
+  padding: var(--space-8);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md);
+}
+
+.auth__card--wide {
+  max-width: 760px;
+}
+
+.auth__title {
+  font-size: var(--text-xl);
+}
+
+.auth__subtitle {
+  margin: 4px 0 var(--space-5);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.auth__switch {
+  margin-top: var(--space-5);
+  font-size: var(--text-sm);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.auth__register-cta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.auth__register-cta .btn:hover {
+  text-decoration: none;
+}
+
+.btn--block {
+  width: 100%;
+}
+
+.form-error {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-light);
+  color: var(--color-danger-text);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.form-section {
+  margin-top: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.register-role-hint {
+  margin: var(--space-3) 0 var(--space-4);
+}
+
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.checkbox input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-primary);
+}
+
+.password-input {
+  position: relative;
+}
+
+.password-input .input {
+  padding-inline-end: 40px;
+}
+
+.password-input__toggle {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 6px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-muted);
+}
+
+/* Demo accounts */
+.demo-accounts {
+  margin-top: var(--space-6);
+  padding: var(--space-4);
+  border: 1px dashed var(--color-yellow);
+  border-radius: var(--radius-lg);
+  background: var(--color-yellow-light);
+}
+
+.demo-accounts__title {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-yellow-text);
+}
+
+.demo-accounts ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-accounts li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.demo-account {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  text-align: start;
+}
+
+.demo-account:hover:not(:disabled) {
+  border-color: var(--color-primary);
+}
+
+.demo-account svg {
+  color: var(--color-primary);
+}
+
+.demo-account__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.demo-account__role {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.demo-account__name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.demo-account__creds {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.demo-account__fill {
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .auth {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .auth__brand {
+    padding: var(--space-6);
+    gap: var(--space-4);
+  }
+  .auth__features,
+  .auth__footnote {
+    display: none;
+  }
+  .auth__headline {
+    font-size: var(--text-xl);
+  }
+}
+
+@media (max-width: 520px) {
+  .auth__card {
+    padding: var(--space-5);
+  }
+  .auth__register-cta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

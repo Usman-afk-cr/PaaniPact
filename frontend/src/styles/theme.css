@@ -1,0 +1,150 @@
+/*
+ * DESIGN TOKENS
+ * -------------
+ * Every colour, radius, shadow and spacing value used in the app lives here.
+ * Components reference these variables (e.g. `color: var(--color-text)`) instead of
+ * hardcoding values, so switching theme only requires changing the variables below.
+ *
+ * Light theme = :root (default). Dark theme = [data-theme='dark'] on <html>.
+ */
+
+:root {
+  /* Brand */
+  --color-primary: #228b45;
+  --color-primary-hover: #1d7a3c;
+  --color-primary-dark: #176b36;
+  --color-primary-light: #eaf5ec;
+  --color-on-primary: #ffffff;
+
+  --color-yellow: #f4c542;
+  --color-yellow-light: #fff7d6;
+  --color-yellow-text: #7a5d00; /* readable text on yellow backgrounds */
+
+  --color-blue: #3b82c4;
+  --color-blue-light: #eaf3fc;
+  --color-blue-text: #24609a;
+
+  --color-danger: #d64545;
+  --color-danger-light: #fdecec;
+  --color-danger-text: #a82f2f;
+
+  /* Surfaces & text */
+  --color-bg: #f7faf7;
+  --color-surface: #ffffff;
+  --color-surface-2: #f3f7f4; /* subtle inset areas: table headers, inputs on hover */
+  --color-border: #e2e9e3;
+  --color-border-strong: #cfdad1;
+  --color-text: #1f2937;
+  --color-text-muted: #6b7280;
+  --color-text-subtle: #9ca3af;
+  --color-overlay: rgba(17, 24, 39, 0.45);
+
+  /* Charts */
+  --chart-1: #228b45;
+  --chart-2: #3b82c4;
+  --chart-3: #f4c542;
+  --chart-4: #8bc34a;
+  --chart-5: #e07b39;
+  --chart-6: #7c6fcf;
+  --chart-grid: #e8eee9;
+  --chart-axis: #6b7280;
+
+  /* Map service categories */
+  --cat-tubewell: #3b82c4;
+  --cat-water: #1fa5a0;
+  --cat-fertilizer: #228b45;
+  --cat-equipment: #e07b39;
+  --cat-pesticide: #c2410c;
+  --cat-seed: #b8901c;
+  --cat-farmer: #7c6fcf;
+
+  /* Shape */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-full: 999px;
+
+  --shadow-sm: 0 1px 2px rgba(16, 40, 24, 0.05);
+  --shadow-md: 0 4px 14px rgba(16, 40, 24, 0.08);
+  --shadow-lg: 0 12px 32px rgba(16, 40, 24, 0.14);
+
+  /* Spacing scale (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* Typography */
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+
+  /* Layout */
+  --sidebar-width: 256px;
+  --topbar-height: 64px;
+  --transition: 160ms ease;
+
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --color-primary: #3fae63;
+  --color-primary-hover: #4dbb70;
+  --color-primary-dark: #2f9452;
+  --color-primary-light: #18301f;
+  --color-on-primary: #0b1a10;
+
+  --color-yellow: #e9be45;
+  --color-yellow-light: #2d2812;
+  --color-yellow-text: #f0d27a;
+
+  --color-blue: #5e9fdb;
+  --color-blue-light: #142739;
+  --color-blue-text: #8fc0ee;
+
+  --color-danger: #ef6b6b;
+  --color-danger-light: #351b1b;
+  --color-danger-text: #f59a9a;
+
+  --color-bg: #0e1511;
+  --color-surface: #151f19;
+  --color-surface-2: #1b271f;
+  --color-border: #253429;
+  --color-border-strong: #334637;
+  --color-text: #e5ece7;
+  --color-text-muted: #9caca2;
+  --color-text-subtle: #6f8174;
+  --color-overlay: rgba(0, 0, 0, 0.6);
+
+  --chart-1: #3fae63;
+  --chart-2: #5e9fdb;
+  --chart-3: #e9be45;
+  --chart-4: #9ccc65;
+  --chart-5: #f08c4c;
+  --chart-6: #9a8ee6;
+  --chart-grid: #233128;
+  --chart-axis: #8fa196;
+
+  --cat-tubewell: #5e9fdb;
+  --cat-water: #2fc0ba;
+  --cat-fertilizer: #3fae63;
+  --cat-equipment: #f08c4c;
+  --cat-pesticide: #ea6a3a;
+  --cat-seed: #d6ad35;
+  --cat-farmer: #9a8ee6;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
+
+  color-scheme: dark;
+}
