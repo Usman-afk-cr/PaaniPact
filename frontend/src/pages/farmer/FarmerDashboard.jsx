@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+﻿import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarCheck, CalendarDays, Clock, Droplets, Hourglass, MapPin, Sprout, Users } from 'lucide-react';
 import { Card, DataState, EmptyState, StatCard, Badge } from '../../components/ui';
 import { TubewellCard } from '../../components/domain/TubewellCard';
@@ -22,7 +22,11 @@ export default function FarmerDashboard() {
         tubewellService.getNearbyTubewells({ lat: origin?.lat, lng: origin?.lng, sort: 'distance' }),
         sharingService.listSessions(),
         cropProfileService.getMyCropProfiles(),
-        weatherService.getWeather(),
+        weatherService.getWeather({
+          latitude: origin?.lat,
+          longitude: origin?.lng,
+          location: origin?.label || 'Islamabad',
+        }),
       ]).then(([bookings, tubewells, sessions, crops, weather]) => ({ bookings, tubewells, sessions, crops, weather })),
     [user.id],
     { refreshOn: ['bookings', 'tubewells', 'slots', 'sessions', 'cropProfiles'] },
@@ -32,6 +36,7 @@ export default function FarmerDashboard() {
   const upcoming = data?.bookings.filter((b) => b.status === 'Accepted' && b.date >= today).sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime)) ?? [];
   const pending = data?.bookings.filter((b) => b.status === 'Pending') ?? [];
   const mySessions = data?.sessions.filter((s) => s.isParticipant && ['Open', 'Allocated', 'Pending approval'].includes(s.status)) ?? [];
+  const completedSessions = data?.sessions.filter((s) => s.isParticipant && s.status === 'Completed') ?? [];
   const openSessions = data?.sessions.filter((s) => s.status === 'Open' && !s.isParticipant) ?? [];
   const nearby = data?.tubewells.filter((t) => t.status === 'Available').slice(0, 3) ?? [];
   const cheapestPrice = nearby.length ? Math.min(...nearby.map((t) => t.pricePerHour)) : null;
@@ -62,7 +67,7 @@ export default function FarmerDashboard() {
             <div className="grid grid-4">
               <StatCard icon={CalendarCheck} label="Upcoming bookings" value={upcoming.length} hint="Accepted by owners" tone="green" />
               <StatCard icon={Hourglass} label="Pending requests" value={pending.length} hint="Waiting for owner reply" tone="yellow" />
-              <StatCard icon={Users} label="Sharing sessions" value={mySessions.length} hint={`${openSessions.length} open to join`} tone="blue" />
+              <StatCard icon={Users} label="Sharing sessions" value={mySessions.length + completedSessions.length} hint={`${completedSessions.length} completed · ${openSessions.length} open to join`} tone="blue" />
               <StatCard icon={Sprout} label="Crop profiles" value={data.crops.length} hint="Used for AquaCrop & FairTurn" tone="green" />
             </div>
 
@@ -78,7 +83,7 @@ export default function FarmerDashboard() {
                           <span className="list-plain__main">
                             <span className="fw-600">{b.tubewellName}</span>
                             <span className="row text-xs muted">
-                              <Clock size={12} aria-hidden="true" /> {formatDate(b.date)}, {formatTimeRange(b.startTime, b.endTime)} · {formatPKR(b.estimatedCost)}
+                              <Clock size={12} aria-hidden="true" /> {formatDate(b.date)}, {formatTimeRange(b.startTime, b.endTime)} Â· {formatPKR(b.estimatedCost)}
                             </span>
                           </span>
                           <Badge value={b.status} />
@@ -108,16 +113,16 @@ export default function FarmerDashboard() {
                   <CurrentWeatherCard weather={data.weather} />
                 </Card>
                 <Card title="Water sharing" icon={Users} action={<Link to="/farmer/sharing" className="see-all">View <ArrowRight size={14} /></Link>}>
-                  {mySessions.length + openSessions.length === 0 ? (
+                  {mySessions.length + completedSessions.length + openSessions.length === 0 ? (
                     <p className="text-sm muted">No active sessions. Create one from a tubewell's page.</p>
                   ) : (
                     <ul className="list-plain">
-                      {[...mySessions, ...openSessions].slice(0, 4).map((s) => (
+                      {[...mySessions, ...completedSessions, ...openSessions].slice(0, 4).map((s) => (
                         <li key={s.id}>
                           <Link to={`/farmer/sharing/${s.id}`} className="list-plain__main plain-link">
                             <span className="fw-600">{s.title}</span>
                             <span className="text-xs muted" style={{ display: 'block' }}>
-                              {formatDate(s.date)} · {s.participants.length}/{s.maxParticipants} farmers
+                              {formatDate(s.date)} Â· {s.participants.length}/{s.maxParticipants} farmers
                             </span>
                           </Link>
                           <Badge value={s.isParticipant ? s.status : 'Open'}>{s.isParticipant ? undefined : 'Join'}</Badge>
@@ -134,3 +139,4 @@ export default function FarmerDashboard() {
     </div>
   );
 }
+

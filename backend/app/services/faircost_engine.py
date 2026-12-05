@@ -65,19 +65,34 @@ def distribute_money(total, participants, weights):
     return result
 
 
+def calculate_overtime_cost(allocated_minutes, actual_minutes, hourly_rate):
+    allocated = max(Decimal("0"), D(allocated_minutes))
+    actual = max(Decimal("0"), D(actual_minutes))
+    rate = max(Decimal("0"), D(hourly_rate))
+    overtime_minutes = max(Decimal("0"), actual - allocated)
+    overtime_cost = (
+        rate * overtime_minutes / Decimal("60")
+    ).quantize(CENT, rounding=ROUND_HALF_UP)
+    return overtime_minutes, overtime_cost
+
+
 def calculate_cost_shares(
     participants,
     fixed_cost_total,
     variable_cost_total,
     actual_water_by_participant=None,
+    actual_minutes_by_participant=None,
+    hourly_rate=0,
 ):
     """
     Fixed cost: proportional to allocated minutes.
     Variable cost: proportional to actual water where all participants
-    have recorded actual water; otherwise allocated minutes.
+    have recorded actual water; otherwise allocated minutes. Confirmed
+    overtime is added to the persisted fixed share at the tubewell rate.
     """
 
     actual_water_by_participant = actual_water_by_participant or {}
+    actual_minutes_by_participant = actual_minutes_by_participant or {}
 
     minute_weights = {
         int(p["ParticipantID"]): max(
@@ -121,9 +136,24 @@ def calculate_cost_shares(
         variable_weights
     )
 
+    overtime_shares = {}
+    for participant in participants:
+        participant_id = int(participant["ParticipantID"])
+        overtime_minutes, overtime_cost = calculate_overtime_cost(
+            participant["AllocatedMinutes"],
+            actual_minutes_by_participant.get(participant_id, 0),
+            hourly_rate,
+        )
+        overtime_shares[participant_id] = overtime_cost
+        fixed_shares[participant_id] += overtime_cost
+
     return {
         participant_id: {
             "fixed_cost_share": fixed_shares[participant_id],
+            "overtime_cost_share": overtime_shares[participant_id],
+            "base_fixed_cost_share": (
+                fixed_shares[participant_id] - overtime_shares[participant_id]
+            ),
             "variable_cost_share": variable_shares[participant_id],
             "total_cost_share": (
                 fixed_shares[participant_id]

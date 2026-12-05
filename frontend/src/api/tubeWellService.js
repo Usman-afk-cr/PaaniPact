@@ -147,7 +147,11 @@ const mockService = {
   updateAvailability: (id, changes) =>
     simulateRequest(() => {
       const { user, tw } = editableWell(id);
-      const updated = tubeWellsDb.update(id, cleanNumbers(pick(changes, AVAILABILITY_FIELDS)));
+      const availabilityChanges = cleanNumbers(pick(changes, AVAILABILITY_FIELDS));
+      if (changes.availability === 'Available' || changes.availability === 'Unavailable') {
+        availabilityChanges.isActive = changes.availability === 'Available';
+      }
+      const updated = tubeWellsDb.update(id, availabilityChanges);
       logActivity({ actor: actorOf(user), action: 'tubewell_availability', target: target(tw), onBehalfOf: behalfOf(user, tw) });
       return updated;
     }),
@@ -199,12 +203,34 @@ const changed = async (request) => {
 
 const apiService = {
   listActive: () => apiClient.get('/tube-wells', { params: { active: true } }),
-  listMine: () => apiClient.get('/tube-wells/mine'),
+  listMine: async () => {
+    const response = await apiClient.get('/tubewells/my');
+    return (response?.tubewells ?? []).map((w) => {
+      const active = Boolean(w.IsActive ?? w.is_active ?? true);
+      return {
+        ...w,
+        id: String(w.TubewellID ?? w.tubewell_id),
+        name: w.Title ?? w.title ?? 'Tubewell',
+        address: w.Address ?? w.address ?? '',
+        lat: Number(w.Latitude ?? w.latitude ?? 0),
+        lng: Number(w.Longitude ?? w.longitude ?? 0),
+        pricePerHour: Number(w.HourlyRate ?? w.hourly_rate ?? 0),
+        isActive: active,
+        isListed: active,
+        availability: active ? 'Available' : 'Unavailable',
+        status: active ? 'Available' : 'Unavailable',
+        operationalStatus: 'Operational',
+      };
+    });
+  },
   listAll: () => apiClient.get('/tube-wells'),
   get: (id) => apiClient.get(`/tube-wells/${id}`),
   create: (data) => changed(apiClient.post('/tube-wells', data)),
   update: (id, changes) => changed(apiClient.patch(`/tube-wells/${id}`, changes)),
-  updateAvailability: (id, changes) => changed(apiClient.patch(`/tube-wells/${id}/availability`, changes)),
+  updateAvailability: (id, changes) =>
+    changed(apiClient.patch(`/tubewells/${id}/availability`, {
+      availability: changes.availability,
+    })),
   setActive: (id, isActive) => changed(apiClient.patch(`/tube-wells/${id}/active`, { isActive })),
   assignOwner: (id, ownerId) => changed(apiClient.patch(`/tube-wells/${id}/owner`, { ownerId })),
   verifyOwnership: (id) => changed(apiClient.post(`/tube-wells/${id}/verify`)),

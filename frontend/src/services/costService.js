@@ -9,26 +9,25 @@ import * as remote from './api/cost.api';
  * VITE_USE_MOCK_DATA=false → services/api/  (Axios → FastAPI at VITE_API_BASE_URL)
  * Both implementations expose the same functions and return Promises.
  *
- * Request bodies / response fields marked here describe what the UI uses today. Exact
- * backend methods, paths and schemas are PENDING BACKEND CONFIRMATION (BACKEND_INTEGRATION.md).
+ * FairCost reports use persisted participant shares from GET /sharing/cost-reports.
  *
  *  getCostReports
  *    purpose:  Reports (farmer: those with their share; owner: own wells)
  *    input:    –
  *    output:   report[]
- *    endpoint: GET /faircost/reports  (pending backend confirmation)
+ *    endpoint: GET /sharing/cost-reports
  *
  *  getCostReport
  *    purpose:  One report
  *    input:    id
  *    output:   report
- *    endpoint: GET /faircost/reports/{id}  (pending backend confirmation)
+ *    endpoint: GET /sharing/cost-reports (filtered client-side by session ID)
  *
  *  generateCostReport
  *    purpose:  Split session costs by hours (DEMO DATA in mock mode)
  *    input:    sessionId, { components: [{ label, amount }] }
  *    output:   report { components, totalCost, totalHours, costPerHour, lines[] }
- *    endpoint: POST /sharing-sessions/{id}/faircost  (pending backend confirmation)
+ *    endpoint: not supported; reports are persisted when the session is completed
  */
 
 const impl = env.useMockData ? mock : remote;

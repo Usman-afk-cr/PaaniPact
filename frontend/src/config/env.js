@@ -1,13 +1,14 @@
 /**
  * Central place for environment configuration. Nothing else reads import.meta.env directly.
  *
- *   VITE_USE_MOCK_DATA=true   → every service uses its mock implementation (no backend needed)
- *   VITE_USE_MOCK_DATA=false  → services call the FastAPI backend at VITE_API_BASE_URL
+ *   VITE_USE_MOCK_DATA=true   → services use their mock implementations by default
+ *   VITE_USE_MOCK_DATA=false  → services call FastAPI at VITE_API_BASE_URL
+ * Shared-session usage reports and confirmations always use the real backend.
  */
 const raw = import.meta.env;
 
 export const env = {
-  /** true = mock services (default). Only the exact string "false" switches to the real API. */
+  /** true = mock service defaults. Only the exact string "false" selects the real API globally. */
   useMockData: raw.VITE_USE_MOCK_DATA !== 'false',
 
   /** FastAPI base URL (no trailing slash). The backend is not available yet – placeholder value. */

@@ -28,7 +28,19 @@ export const createBooking = async ({ slotIds = [] }) => {
   if (slotIds.length !== 1) {
     throw new Error('Backend currently supports one availability slot per booking. Select one slot at a time.');
   }
-  return mutate(api.post('/bookings/', { slot_id: Number(slotIds[0]) }), 'bookings', 'slots');
+
+  const response = await mutate(
+    api.post('/bookings/', { slot_id: Number(slotIds[0]) }),
+    'bookings',
+    'slots'
+  );
+
+  return {
+    ...response,
+    id: String(response?.booking_id ?? response?.BookingID ?? ''),
+    tubewellName: response?.tubewell ?? response?.TubewellTitle ?? '',
+    ownerName: response?.owner_name ?? response?.ownerName ?? 'the tubewell owner',
+  };
 };
 
 export const getMyBookings = async () => {
@@ -67,3 +79,4 @@ export const completeBooking = (id) => mutate(
   api.post(`/bookings/${id}/complete`),
   'bookings', 'usage',
 );
+

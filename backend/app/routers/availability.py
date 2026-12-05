@@ -1,4 +1,4 @@
-from datetime import datetime
+﻿from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
@@ -195,7 +195,7 @@ def get_tubewell_availability(
                 WHERE A.TubewellID = :tubewell_id
                   AND A.IsAvailable = 1
                   AND T.IsActive = 1
-                  AND T.VerificationStatus = 'Verified'
+
                   AND NOT EXISTS (
                       SELECT 1
                       FROM dbo.Bookings B
@@ -204,7 +204,11 @@ def get_tubewell_availability(
                   )
                 ORDER BY A.StartTime ASC
             """),
-            {"tubewell_id": tubewell_id}
+            {
+                "tubewell_id": tubewell_id,
+                "owner_id": user["user_id"],
+                "is_owner": 1 if str(user.get("role", "")).lower() == "owner" else 0
+            }
         ).mappings().all()
 
     return {
@@ -328,3 +332,4 @@ def delete_availability(
         "message": "Availability slot deactivated successfully",
         "slot_id": slot_id
     }
+

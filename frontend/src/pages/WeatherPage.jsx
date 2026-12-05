@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+﻿import { useMemo, useState } from 'react';
 import { CloudRain, Droplets, Eye, Gauge, Info, Lightbulb, MapPin, RefreshCw, Sun, Sunrise, Thermometer, TriangleExclamationPoint, Umbrella, Wind } from 'lucide-react';
 import { Button, Card, DataState, LoadingBlock, MockDataNotice, PageHeader, Skeleton } from '../components/ui';
 import { WeatherIcon } from '../components/weather/WeatherIcon';
@@ -13,12 +13,12 @@ import './WeatherPage.css';
 /** Simple rule-based irrigation/farming tips derived from a day's forecast. */
 function adviceFor(day) {
   const tips = [];
-  if (day.rainProbability >= 60) tips.push('Rain is likely – you may be able to postpone irrigation. Avoid spraying or fertilising.');
-  if (day.rainProbability >= 30 && day.rainProbability < 60) tips.push('Showers are possible – keep an eye on the sky before booking a long irrigation turn.');
-  if (day.windSpeed >= 15) tips.push('Windy – sprinkler irrigation and spraying are less effective today.');
-  if (day.humidity >= 80) tips.push('High humidity – watch for fungal disease.');
-  if (day.icon === 'fog') tips.push('Morning fog – plan field work for later in the day.');
-  if (day.low <= 5) tips.push('Frost risk – a light irrigation the evening before can protect crops.');
+  if (day.rainProbability >= 60) tips.push('Rain is likely â€“ you may be able to postpone irrigation. Avoid spraying or fertilising.');
+  if (day.rainProbability >= 30 && day.rainProbability < 60) tips.push('Showers are possible â€“ keep an eye on the sky before booking a long irrigation turn.');
+  if (day.windSpeed >= 15) tips.push('Windy â€“ sprinkler irrigation and spraying are less effective today.');
+  if (day.humidity >= 80) tips.push('High humidity â€“ watch for fungal disease.');
+  if (day.icon === 'fog') tips.push('Morning fog â€“ plan field work for later in the day.');
+  if (day.low <= 5) tips.push('Frost risk â€“ a light irrigation the evening before can protect crops.');
   if (!tips.length) tips.push('Good conditions for irrigation and field work.');
   return tips;
 }
@@ -66,7 +66,7 @@ export default function WeatherPage() {
 
   const { current, forecast, alerts, location, updatedAt } = data;
   const details = [
-    { icon: Thermometer, label: 'Feels like', value: `${current.feelsLike}°C` },
+    { icon: Thermometer, label: 'Feels like', value: `${current.feelsLike}Â°C` },
     { icon: Droplets, label: 'Humidity', value: `${current.humidity}%` },
     { icon: Umbrella, label: 'Rain chance', value: `${current.rainProbability}%` },
     { icon: Wind, label: 'Wind', value: `${current.windSpeed} km/h ${current.windDirection}` },
@@ -86,10 +86,10 @@ export default function WeatherPage() {
               <p className="weather-hero__location">
                 <MapPin size={15} aria-hidden="true" /> {location} <MockDataNotice>Sample weather</MockDataNotice>
               </p>
-              <p className="weather-hero__temp">{current.temperature}°</p>
+              <p className="weather-hero__temp">{current.temperature}Â°</p>
               <p className="weather-hero__condition">{current.condition}</p>
               <p className="weather-hero__range">
-                High {forecast[0].high}° · Low {forecast[0].low}° · updated {formatRelativeTime(updatedAt)}
+                High {forecast[0].high}Â° Â· Low {forecast[0].low}Â° Â· updated {formatRelativeTime(updatedAt)}
               </p>
             </div>
             <WeatherIcon icon={current.icon} size={96} className="weather-hero__icon" />
@@ -133,7 +133,7 @@ export default function WeatherPage() {
               <span className="forecast-day__name">{index === 0 ? 'Today' : formatWeekday(day.date)}</span>
               <WeatherIcon icon={day.icon} size={30} />
               <span className="forecast-day__temps">
-                <strong>{day.high}°</strong> <span className="muted">{day.low}°</span>
+                <strong>{day.high}Â°</strong> <span className="muted">{day.low}Â°</span>
               </span>
               <span className="forecast-day__rain">
                 <Umbrella size={12} aria-hidden="true" /> {day.rainProbability}%
@@ -155,7 +155,7 @@ export default function WeatherPage() {
               <div>
                 <dt>Temperature</dt>
                 <dd>
-                  {selectedDay.low}° – {selectedDay.high}°C
+                  {selectedDay.low}Â° â€“ {selectedDay.high}Â°C
                 </dd>
               </div>
               <div>
@@ -186,7 +186,7 @@ export default function WeatherPage() {
       </Card>
 
       <section className="grid grid-2">
-        <Card title="Temperature" subtitle="Daily high and low (°C)" icon={Thermometer}>
+        <Card title="Temperature" subtitle="Daily high and low (Â°C)" icon={Thermometer}>
           <TemperatureChart forecast={forecast} />
         </Card>
         <Card title="Rainfall" subtitle="Expected rain (mm) and chance (%)" icon={CloudRain}>
@@ -197,7 +197,8 @@ export default function WeatherPage() {
       <Card title="Humidity and wind" icon={Wind}>
         <HumidityWindChart forecast={forecast} />
       </Card>
-      <p className="text-xs muted">Sample weather data for the prototype – not a real forecast.</p>
+      <p className="text-xs muted">Live weather forecast powered by Open-Meteo.</p>
     </div>
   );
 }
+

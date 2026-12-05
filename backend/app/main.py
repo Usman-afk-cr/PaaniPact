@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.database import engine
-from app.routers import auth, tubewells
+from app.routers import auth, tubewells, weather
 from app.routers.availability import router as availability_router
 from app.routers.bookings import router as bookings_router
 from app.routers.sharing import router as sharing_router
@@ -28,6 +28,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(weather.router)
 app.include_router(tubewells.router)
 app.include_router(availability_router)
 app.include_router(bookings_router)
@@ -59,3 +60,4 @@ def database_check():
             status_code=500,
             detail="Database connection failed"
         )
+

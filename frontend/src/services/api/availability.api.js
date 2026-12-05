@@ -1,15 +1,22 @@
 ﻿import { api, mutate } from '../api';
 
+const pad = (value) => String(value).padStart(2, '0');
+
+const formatLocalDateTime = (date, time) => `${date}T${time}:00`;
+
 const mapSlot = (s) => {
   const start = new Date(s.StartTime ?? s.start_time);
   const end = new Date(s.EndTime ?? s.end_time);
+
+  const localDate = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
+
   return {
     ...s,
     id: String(s.SlotID ?? s.slot_id),
     tubewellId: String(s.TubewellID ?? s.tubewell_id),
-    date: start.toISOString().slice(0, 10),
-    startTime: start.toTimeString().slice(0, 5),
-    endTime: end.toTimeString().slice(0, 5),
+    date: localDate,
+    startTime: `${pad(start.getHours())}:${pad(start.getMinutes())}`,
+    endTime: `${pad(end.getHours())}:${pad(end.getMinutes())}`,
     status: s.IsAvailable === false || s.is_available === false ? 'blocked' : 'open',
     state: s.IsAvailable === false || s.is_available === false ? 'blocked' : 'open',
   };
@@ -22,36 +29,40 @@ export const getSlots = async (tubewellId) => {
 
 export const addSlots = async ({ tubewellId, dates, startTime, endTime }) => {
   let created = 0;
-  let skipped = 0;
 
   for (const date of dates ?? []) {
-    const start = new Date(`${date}T${startTime}:00`);
-    const end = new Date(`${date}T${endTime}:00`);
-    if (end <= start) throw new Error('End time must be after start time.');
+    if (endTime <= startTime) {
+      throw new Error('End time must be after start time.');
+    }
 
     const response = await api.post('/availability/', {
       tubewell_id: Number(tubewellId),
-      start_time: start.toISOString(),
-      end_time: end.toISOString(),
+      start_time: formatLocalDateTime(date, startTime),
+      end_time: formatLocalDateTime(date, endTime),
     });
+
     if (response?.slot_id) created += 1;
   }
 
   await mutate(Promise.resolve(true), 'slots');
-  return { created, skipped };
+  return { created, skipped: 0 };
 };
 
 export const setSlotStatus = async (id, status) => {
   const slotResponse = await api.get('/availability/my');
-  const slot = (slotResponse?.slots ?? []).find((s) => String(s.SlotID) === String(id));
+
+  const slot = (slotResponse?.slots ?? []).find(
+    (s) => String(s.SlotID ?? s.slot_id) === String(id)
+  );
+
   if (!slot) throw new Error('Availability slot not found.');
 
-  const response = await mutate(api.put(`/availability/${id}`, {
-    start_time: slot.StartTime,
-    end_time: slot.EndTime,
+  return mutate(api.put(`/availability/${id}`, {
+    start_time: slot.StartTime ?? slot.start_time,
+    end_time: slot.EndTime ?? slot.end_time,
     is_available: status !== 'blocked',
   }), 'slots');
-  return response;
 };
 
-export const deleteSlot = (id) => mutate(api.delete(`/availability/${id}`), 'slots');
+export const deleteSlot = (id) =>
+  mutate(api.delete(`/availability/${id}`), 'slots');

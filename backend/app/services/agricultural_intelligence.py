@@ -46,8 +46,8 @@ def get_farmer_water_urgency(connection, farmer_id):
     ).mappings().first()
 
     neutral = {
-        "urgency_score": 50.0,
-        "priority_weight": 1.5,
+        "urgency_score": 0.0,
+        "priority_weight": 0.75,
         "data_status": "unavailable",
         "reason": "No completed crop simulation is available",
         "simulation_id": None,

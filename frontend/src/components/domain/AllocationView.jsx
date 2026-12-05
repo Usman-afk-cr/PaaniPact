@@ -1,5 +1,4 @@
 import { Info } from 'lucide-react';
-import { DemoTag } from '../ui';
 import { formatDateTime, formatHours, formatTimeRange } from '../../utils/format';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import './domain.css';
@@ -10,19 +9,26 @@ import './domain.css';
  */
 export function AllocationView({ allocation, highlightId }) {
   const { colors } = useChartTheme();
-  const total = allocation.totalAvailableHours || allocation.entries.reduce((s, e) => s + e.allocatedHours, 0);
+  const entries = Array.isArray(allocation?.entries) ? allocation.entries : [];
+  const total = Number(allocation?.totalAvailableHours) || entries.reduce((s, e) => s + Number(e.allocatedHours || 0), 0);
   return (
     <div className="stack">
-      <div className="row-between wrap">
-        <p className="text-sm muted">
-          Generated {formatDateTime(allocation.generatedAt)} by {allocation.generatedBy?.name}
-        </p>
-        {allocation.isDemo && <DemoTag>DEMO ALLOCATION</DemoTag>}
-      </div>
+      {allocation.session_status && (
+        <p className="text-sm muted">Allocation status: {allocation.session_status}</p>
+      )}
+      {(allocation.generatedAt || allocation.generatedBy?.name) && (
+        <div className="row-between wrap">
+          <p className="text-sm muted">
+            {allocation.generatedAt ? `Generated ${formatDateTime(allocation.generatedAt)}` : ''}
+            {allocation.generatedAt && allocation.generatedBy?.name ? ' by ' : ''}
+            {allocation.generatedBy?.name ?? ''}
+          </p>
+        </div>
+      )}
 
       <div className="turn-bar" role="img" aria-label="Turn timeline">
-        {allocation.entries.map((e, i) => (
-          <span key={e.farmerId} className={`turn-bar__seg ${e.farmerId === highlightId ? 'turn-bar__seg--me' : ''}`} style={{ flexGrow: e.allocatedHours / total, background: colors.series[i % colors.series.length] }} title={`${e.name}: ${formatTimeRange(e.startTime, e.endTime)}`}>
+        {entries.map((e, i) => (
+          <span key={e.farmerId} className={`turn-bar__seg ${String(e.farmerId) === String(highlightId) ? 'turn-bar__seg--me' : ''}`} style={{ flexGrow: total > 0 ? e.allocatedHours / total : 0, background: colors.series[i % colors.series.length] }} title={`${e.name}: ${formatTimeRange(e.startTime, e.endTime)}`}>
             {e.order}
           </span>
         ))}
@@ -42,17 +48,17 @@ export function AllocationView({ allocation, highlightId }) {
             </tr>
           </thead>
           <tbody>
-            {allocation.entries.map((e) => (
-              <tr key={e.farmerId} className={e.farmerId === highlightId ? 'is-selected' : ''}>
+            {entries.map((e) => (
+              <tr key={e.farmerId} className={String(e.farmerId) === String(highlightId) ? 'is-selected' : ''}>
                 <td>#{e.order}</td>
                 <td className="fw-600">
                   {e.name}
-                  {e.farmerId === highlightId ? ' (you)' : ''}
+                  {String(e.farmerId) === String(highlightId) ? ' (you)' : ''}
                 </td>
                 <td>{formatTimeRange(e.startTime, e.endTime)}</td>
                 <td className="num">{formatHours(e.requestedHours)}</td>
                 <td className="num fw-600">{formatHours(e.allocatedHours)}</td>
-                <td className="num">{e.priorityScore}</td>
+                <td className="num">{e.priorityScore == null ? '—' : e.priorityScore}</td>
                 <td className="activity-cell text-xs muted">{e.reasons?.join(' · ')}</td>
               </tr>
             ))}

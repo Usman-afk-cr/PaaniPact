@@ -1,5 +1,6 @@
 ﻿import json
 import math
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
@@ -70,6 +71,11 @@ def fetch_weather(latitude: float, longitude: float,
     try:
         with urllib.request.urlopen(request, timeout=45) as response:
             payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        error_body = exc.read().decode("utf-8", errors="replace")
+        raise WeatherDataError(
+            f"Could not retrieve historical weather: HTTP {exc.code}: {error_body}"
+        ) from exc
     except Exception as exc:
         raise WeatherDataError(
             f"Could not retrieve historical weather: {exc}"

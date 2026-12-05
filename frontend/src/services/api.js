@@ -9,8 +9,8 @@ import { emitDataChange } from './dataEvents';
  * - Adds `Authorization: Bearer <token>` when a token is stored.
  * - Turns every failure into an ApiError with a readable message.
  *
- * Only the modules in src/services/api/ use this client – components never call it directly.
- * In mock mode (VITE_USE_MOCK_DATA=true) it is never used, so nothing contacts the backend.
+ * Only service modules use this client – components never call it directly.
+ * Shared-session usage reports and confirmations call the real API even in mock-default mode.
  */
 
 const TOKEN_KEY = 'paanipact-auth-token';

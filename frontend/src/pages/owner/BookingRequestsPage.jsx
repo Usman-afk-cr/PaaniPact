@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Check, CircleCheck, Inbox, X } from 'lucide-react';
 import { Button, Card, DataState, EmptyState, FilterChips, FormField, MockDataNotice, Modal, PageHeader, SelectInput, errorMessage } from '../../components/ui';
 import { BookingCard } from '../../components/domain/BookingCard';
@@ -34,14 +34,15 @@ export default function BookingRequestsPage() {
     setBusy(true);
     try {
       if (action === 'accept') {
-        const { autoRejected } = await bookingService.acceptBooking(booking.id, { note });
+        const result = await bookingService.acceptBooking(booking.id, { note });
+        const autoRejected = result?.autoRejected ?? [];
         toast.success(`Booking ${booking.id} accepted.${autoRejected.length ? ` ${autoRejected.length} conflicting request(s) rejected automatically.` : ''}`);
       } else if (action === 'reject') {
         await bookingService.rejectBooking(booking.id, { note });
         toast.success(`Booking ${booking.id} rejected.`);
       } else {
         await bookingService.completeBooking(booking.id, { hoursUsed: hours, note });
-        toast.success(`Booking ${booking.id} completed – ${hours} h recorded as water usage.`);
+        toast.success(`Booking ${booking.id} completed â€“ ${hours} h recorded as water usage.`);
       }
       setDialog(null);
     } catch (err) {
@@ -111,7 +112,7 @@ export default function BookingRequestsPage() {
         open={Boolean(dialog)}
         onClose={() => setDialog(null)}
         title={meta?.title}
-        description={dialog ? `${dialog.booking.farmerName} · ${dialog.booking.tubewellName} · ${formatDate(dialog.booking.date)}, ${formatTimeRange(dialog.booking.startTime, dialog.booking.endTime)}` : ''}
+        description={dialog ? `${dialog.booking.farmerName} Â· ${dialog.booking.tubewellName} Â· ${formatDate(dialog.booking.date)}, ${formatTimeRange(dialog.booking.startTime, dialog.booking.endTime)}` : ''}
         size="sm"
         footer={
           <>
@@ -143,3 +144,4 @@ export default function BookingRequestsPage() {
     </div>
   );
 }
+

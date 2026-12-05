@@ -1,7 +1,7 @@
-
+﻿
 from math import radians, sin, cos, asin, sqrt
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy import text
 
 from app.database import engine
@@ -165,6 +165,66 @@ def update_tubewell(
 
 
 # =========================================
+# 4. UPDATE TUBEWELL AVAILABILITY
+# =========================================
+
+@router.patch("/{tubewell_id}/availability")
+def update_tubewell_availability(
+    tubewell_id: int,
+    availability: str = Body(..., embed=True),
+    user=Depends(get_current_user)
+):
+    role = str(user.get("role", "")).lower()
+
+    if role not in ("owner", "admin"):
+        raise HTTPException(
+            status_code=403,
+            detail="Only the owner or admin can change tubewell availability"
+        )
+
+    if availability not in ("Available", "Unavailable", "Under maintenance"):
+        raise HTTPException(
+            status_code=422,
+            detail="Availability must be Available, Unavailable or Under maintenance"
+        )
+
+    is_active = 1 if availability == "Available" else 0
+
+    with engine.begin() as connection:
+        result = connection.execute(
+            text("""
+                UPDATE dbo.Tubewells
+                SET IsActive = :is_active
+                WHERE
+                    TubewellID = :tubewell_id
+                    AND (
+                        OwnerID = :owner_id
+                        OR :is_admin = 1
+                    )
+            """),
+            {
+                "is_active": is_active,
+                "tubewell_id": tubewell_id,
+                "owner_id": user["user_id"],
+                "is_admin": 1 if role == "admin" else 0
+            }
+        )
+
+        if result.rowcount == 0:
+            raise HTTPException(
+                status_code=404,
+                detail="Tubewell not found or you do not have permission to update it"
+            )
+
+    return {
+        "message": "Tubewell availability updated successfully",
+        "tubewell_id": tubewell_id,
+        "availability": availability,
+        "is_active": bool(is_active)
+    }
+
+
+# =========================================
 # 4. DEACTIVATE TUBEWELL
 # =========================================
 
@@ -259,9 +319,7 @@ def find_nearby_tubewells(
             HourlyRate,
             VerificationStatus
         FROM dbo.Tubewells
-        WHERE
-            IsActive = 1
-            AND VerificationStatus = 'Verified'
+        WHERE IsActive = 1
     """)
 
     with engine.connect() as connection:
@@ -317,3 +375,44 @@ def find_nearby_tubewells(
         "radius_km": radius_km,
         "tubewells": nearby_results
     }
+
+
+
+
+# =========================================
+# 7. GET SINGLE TUBEWELL DETAILS
+# Accessible to authenticated farmers and owners
+# =========================================
+
+@router.get("/{tubewell_id}")
+def get_tubewell_details(
+    tubewell_id: int,
+    user=Depends(get_current_user)
+):
+    with engine.connect() as connection:
+        result = connection.execute(
+            text("""
+                SELECT
+                    TubewellID,
+                    Title,
+                    Address,
+                    Latitude,
+                    Longitude,
+                    HourlyRate,
+                    VerificationStatus,
+                    IsActive,
+                    CreatedAt
+                FROM dbo.Tubewells
+                WHERE TubewellID = :tubewell_id
+                  AND IsActive = 1
+            """),
+            {"tubewell_id": tubewell_id}
+        ).mappings().first()
+
+    if not result:
+        raise HTTPException(
+            status_code=404,
+            detail="Active tubewell not found"
+        )
+
+    return dict(result)

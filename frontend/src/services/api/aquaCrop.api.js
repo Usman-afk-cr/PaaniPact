@@ -1,13 +1,12 @@
-import { api, mutate } from '../api';
+﻿import { api, mutate } from '../api';
 
-/**
- * REAL API – AquaCrop simulation.
- * ⚠ PENDING BACKEND CONFIRMATION: every HTTP method, path, request body and response shape
- * below is a placeholder based on the PaaniPact proposal. Confirm each one against the
- * FastAPI Swagger docs (/docs) before switching VITE_USE_MOCK_DATA=false.
- * See BACKEND_INTEGRATION.md.
- */
+export const runSimulation = (profileId) =>
+  mutate(api.post(`/crop-profiles/${profileId}/simulate`), 'aquacropRuns');
 
-export const getSimulationDefaults = () => api.get('/aquacrop/defaults');
-export const runSimulation = (data) => mutate(api.post('/aquacrop/simulate', data), 'aquacropRuns');
-export const getSimulationHistory = () => api.get('/aquacrop/runs');
+export const getSimulationHistory = async (profileId) => {
+  const response = await api.get(`/crop-profiles/${profileId}/simulations`);
+  return response?.simulations ?? [];
+};
+
+export const getSimulationDetails = (simulationId) =>
+  api.get(`/crop-profiles/simulations/${simulationId}`);

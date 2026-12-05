@@ -13,6 +13,7 @@ class SharedSessionCreate(BaseModel):
 
 class SharedSessionJoin(BaseModel):
     requested_minutes: Decimal = Field(gt=0)
+    crop_profile_id: int | None = Field(default=None, gt=0)
 
 
 class SharedSessionResponse(BaseModel):

@@ -1,4 +1,4 @@
-
+﻿
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -54,7 +54,6 @@ def create_booking(
                     ON A.TubewellID = T.TubewellID
                 WHERE A.SlotID = :slot_id
                   AND T.IsActive = 1
-                  AND T.VerificationStatus = 'Verified'
             """),
             {"slot_id": data.slot_id}
         ).mappings().first()
@@ -62,7 +61,7 @@ def create_booking(
         if not slot:
             raise HTTPException(
                 status_code=404,
-                detail="Verified tubewell slot not found"
+                detail="Active tubewell slot not found"
             )
 
         if not slot["IsAvailable"]:
@@ -409,3 +408,4 @@ def complete_booking(
         "booking_id": booking_id,
         "booking_status": "Completed"
     }
+

@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Info, ListOrdered, Users } from 'lucide-react';
-import { Badge, Button, Card, DataState, DemoTag, EmptyState, PageHeader, SelectInput, errorMessage } from '../../components/ui';
+import { Badge, Button, Card, DataState, EmptyState, PageHeader, SelectInput, errorMessage } from '../../components/ui';
 import { AllocationView } from '../../components/domain/AllocationView';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -15,31 +15,68 @@ export default function FairTurnPage() {
   const toast = useToast();
   const [sessionId, setSessionId] = useState('');
   const [busy, setBusy] = useState(false);
+  const allocationInFlight = useRef(false);
   const sessions = useAsync(() => sharingService.listSessions(), [], { refreshOn: ['sessions'] });
   const relevant = (sessions.data ?? []).filter((s) => (role === 'owner' || s.isParticipant) && ['Open', 'Allocated', 'Completed'].includes(s.status));
   const selectedId = sessionId || relevant.find((s) => s.status !== 'Completed')?.id || relevant[0]?.id || '';
   const detail = useAsync(() => (selectedId ? sharingService.getSession(selectedId) : Promise.resolve(null)), [selectedId], { refreshOn: ['sessions', 'allocations'] });
   const s = detail.data;
-  const canRun = s && ['Open', 'Allocated'].includes(s.status) && (s.ownerId === user.id || s.isCreator);
+  const isOwner = s && String(role).toLowerCase() === 'owner' && (
+    s.isOwner ||
+    s.isCreator ||
+    (user?.id !== undefined && String(s.ownerId) === String(user.id))
+  );
+  const canRun = isOwner && s.status === 'Open' && s.participants.length > 0;
+  const cannotRunMessage = s?.status === 'Open' && s.participants.length === 0
+    ? 'At least one farmer must join before allocation.'
+    : 'Only the tubewell owner can run FairTurn.';
 
   const runFairTurn = async () => {
+    if (!canRun || allocationInFlight.current) return;
+    allocationInFlight.current = true;
     setBusy(true);
     try {
-      await sharingService.runFairTurn(s.id);
-      toast.success('FairTurn schedule generated (demo allocation).');
+      const allocation = await sharingService.runFairTurn(s.id);
+      if (!allocation.entries.length) {
+        throw new Error('The backend returned no allocation participants.');
+      }
+
+      detail.setData((current) => current && ({
+        ...current,
+        status: allocation.session_status || 'Allocated',
+        allocation,
+      }));
+
+      try {
+        const refreshed = await sharingService.getSession(s.id);
+        if (!refreshed.allocation?.entries.length) {
+          throw new Error('The persisted allocation contains no participants.');
+        }
+        detail.setData(refreshed);
+        sessions.setData((current) => current?.map((session) => (
+          String(session.id) === String(refreshed.id)
+            ? { ...session, status: refreshed.status }
+            : session
+        )) ?? current);
+        await sessions.reload();
+        toast.success('FairTurn allocation saved and schedule refreshed.');
+      } catch (refreshError) {
+        toast.error(`FairTurn was saved, but the persisted schedule could not be refreshed: ${errorMessage(refreshError)}`);
+      }
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
+      allocationInFlight.current = false;
       setBusy(false);
     }
   };
 
   return (
     <div className="page">
-      <PageHeader title="FairTurn Allocation" description="Fair turn order and hours for farmers sharing one tubewell window." actions={<DemoTag>DEMO ALLOCATION</DemoTag>} />
+      <PageHeader title="FairTurn Allocation" description="Fair turn order and hours calculated by the PaaniPact backend." />
       <div className="info-note">
         <Info size={16} aria-hidden="true" />
-        <span>Demo rule: priority = 45% growth-stage weight + 30% crop water sensitivity + 25% water stress (days since last irrigation). If requests exceed the window, everyone is scaled proportionally. The final algorithm will come from the backend.</span>
+        <span>Priority uses the latest completed AquaCrop indicators for each participating farmer. Allocation is capacity-aware and respects each farmer's requested minutes.</span>
       </div>
       <DataState
         loading={sessions.loading}
@@ -55,7 +92,7 @@ export default function FairTurnPage() {
                 <SelectInput aria-label="Session" value={selectedId} onChange={(e) => setSessionId(e.target.value)} options={relevant.map((x) => ({ value: x.id, label: `${x.title} – ${formatDate(x.date)} (${x.status})` }))} />
                 {canRun && (
                   <Button icon={ListOrdered} loading={busy} onClick={runFairTurn}>
-                    {s.allocation ? 'Re-run FairTurn' : 'Run FairTurn'}
+                    Run FairTurn
                   </Button>
                 )}
                 {s && (
@@ -70,7 +107,7 @@ export default function FairTurnPage() {
                 s && (
                   <div className="grid grid-main-side" style={{ alignItems: 'start' }}>
                     <Card title="Schedule" icon={ListOrdered}>
-                      {s.allocation ? <AllocationView allocation={s.allocation} highlightId={user.id} /> : <EmptyState icon={ListOrdered} title="Not allocated yet" message={canRun ? 'Run FairTurn to generate the schedule.' : 'The owner or session creator will run FairTurn.'} />}
+                      {s.allocation ? <AllocationView allocation={s.allocation} highlightId={user.id} /> : <EmptyState icon={ListOrdered} title={canRun ? 'Not allocated yet' : 'FairTurn unavailable'} message={canRun ? 'Run FairTurn to generate the schedule.' : cannotRunMessage} />}
                     </Card>
                     <Card title="Requests" icon={Users} subtitle={`${s.tubewellName} · ${formatTimeRange(s.startTime, s.endTime)} · ${formatHours(s.totalHours)} available`}>
                       <ul className="list-plain">

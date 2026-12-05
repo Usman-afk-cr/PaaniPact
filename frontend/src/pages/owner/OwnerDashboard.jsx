@@ -138,7 +138,7 @@ export default function OwnerDashboard() {
                 </Card>
                 <Card title="Water sharing" icon={Users} action={<Link to="/owner/sharing" className="see-all">View <ArrowRight size={14} /></Link>}>
                   <p className="text-sm muted">
-                    {data.sessions.filter((s) => ['Open', 'Allocated'].includes(s.status)).length} active session(s) · {sessionsToApprove.length} awaiting approval
+                    {data.sessions.filter((s) => ['Open', 'Allocated'].includes(s.status)).length} active session(s) · {data.sessions.filter((s) => s.status === 'Completed').length} completed · {sessionsToApprove.length} awaiting approval
                   </p>
                 </Card>
               </div>

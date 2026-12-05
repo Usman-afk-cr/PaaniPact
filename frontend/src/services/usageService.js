@@ -9,32 +9,30 @@ import * as remote from './api/usage.api';
  * VITE_USE_MOCK_DATA=false → services/api/  (Axios → FastAPI at VITE_API_BASE_URL)
  * Both implementations expose the same functions and return Promises.
  *
- * Request bodies / response fields marked here describe what the UI uses today. Exact
- * backend methods, paths and schemas are PENDING BACKEND CONFIRMATION (BACKEND_INTEGRATION.md).
+ * Shared-session usage always uses the persisted FastAPI endpoints below. Legacy booking
+ * usage remains behind the existing mock/remote adapter because the database has no booking
+ * foreign key in WaterUsageRecords.
  *
- *  getUsage
- *    purpose:  Usage records (farmer: own; owner: own wells)
+ *  getSharedUsageOverview
+ *    purpose:  Allocated turns, reports, and confirmation state (farmer: own; owner: own sessions)
  *    input:    –
- *    output:   usage[]
- *    endpoint: GET /water-usage  (pending backend confirmation)
+ *    output:   { usage[], turns[] }
+ *    endpoint: GET /sharing/usage
  *
- *  recordUsage
- *    purpose:  Record usage for a booking (owner = confirmed, farmer = self-reported)
- *    input:    { bookingId, hours, date?, note? }
- *    output:   usage
- *    endpoint: POST /water-usage  (pending backend confirmation)
+ *  submitSharedUsage
+ *    purpose:  Farmer submits actual usage and completes their allocated turn
+ *    input:    { participantId, actualMinutes, actualWaterM3?, usageDate, notes? }
+ *    output:   persisted usage report
+ *    endpoint: POST /sharing/participants/{participantId}/usage
  *
- *  confirmUsage
- *    purpose:  Owner confirms a self-reported record
- *    input:    id
- *    output:   usage
- *    endpoint: POST /water-usage/{id}/confirm  (pending backend confirmation)
+ *  confirmSharedUsage
+ *    purpose:  Owner confirms a participant report and finalizes when all turns are confirmed
+ *    input:    participantId
+ *    output:   participant and session status
+ *    endpoint: POST /sharing/participants/{participantId}/usage/confirm
  *
- *  deleteUsage
- *    purpose:  Delete a record
- *    input:    id
- *    output:   true
- *    endpoint: DELETE /water-usage/{id}  (pending backend confirmation)
+ *  getUsage / recordUsage / confirmUsage / deleteUsage
+ *    purpose:  Existing booking-based compatibility API
  */
 
 const impl = env.useMockData ? mock : remote;
@@ -44,4 +42,7 @@ export const usageService = {
   recordUsage: (...args) => impl.recordUsage(...args),
   confirmUsage: (...args) => impl.confirmUsage(...args),
   deleteUsage: (...args) => impl.deleteUsage(...args),
+  getSharedUsageOverview: (...args) => remote.getUsageOverview(...args),
+  submitSharedUsage: (...args) => remote.recordUsage(...args),
+  confirmSharedUsage: (...args) => remote.confirmUsage(...args),
 };

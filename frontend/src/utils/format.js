@@ -38,7 +38,21 @@ export const dayOfMonth = (value) => (value ? parseDate(value).getDate() : '');
 /** "16:00" → "4:00 PM" */
 export function formatTime(value) {
   if (!value) return '—';
-  const [h, m] = value.split(':').map(Number);
+
+  let h;
+  let m;
+  const timeOnly = String(value).match(/^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/);
+
+  if (timeOnly) {
+    h = Number(timeOnly[1]);
+    m = Number(timeOnly[2]);
+  } else {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '—';
+    h = date.getHours();
+    m = date.getMinutes();
+  }
+
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
 }
 
