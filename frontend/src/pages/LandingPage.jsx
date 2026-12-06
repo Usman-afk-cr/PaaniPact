@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Bot, CalendarCheck, Droplet, Droplets, ListOrdered, LogIn, MapPin, Moon, Receipt, Scale, Sprout, Sun, UserPlus } from 'lucide-react';
+import { CalendarCheck, Droplet, Droplets, ListOrdered, LogIn, MapPin, Moon, Receipt, Scale, Sprout, Sun, UserPlus } from 'lucide-react';
 import { Badge, IconButton } from '../components/ui';
 import { ROLE_HOME, useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -11,7 +11,6 @@ const FEATURES = [
   { icon: CalendarCheck, title: 'Slot booking', text: 'Request free time slots; the owner accepts one farmer per slot – no double booking.' },
   { icon: ListOrdered, title: 'FairTurn', text: 'When farmers share a tubewell, turns are ordered by crop stage and water need.' },
   { icon: Receipt, title: 'FairCost', text: 'Shared bills are split by actual hours used: (your hours ÷ total hours) × total cost.' },
-  { icon: Bot, title: 'AI search assistant', text: 'Ask “cheapest tubewell near me” – answers come from stored tubewell records.' },
 ];
 
 const FARMER_STEPS = ['Enter crop details', 'Check field conditions', 'Assess water need', 'Find & book a tubewell', 'Share fairly and pay your share'];

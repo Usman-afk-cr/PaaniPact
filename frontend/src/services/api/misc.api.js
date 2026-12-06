@@ -12,4 +12,3 @@ export const getWeather = ({ latitude, longitude, location } = {}) =>
 export const getNotifications = async () => [];
 export const markNotificationRead = async () => null;
 export const markAllNotificationsRead = async () => null;
-export const askAssistant = (message) => api.post('/assistant/ask', { message });

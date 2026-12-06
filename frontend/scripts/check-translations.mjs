@@ -33,7 +33,7 @@ const walk = (dir) =>
 walk(root);
 
 // Permission names look like keys but aren't translations.
-const IGNORE = new Set(['requests.create', 'requests.respond', 'requests.viewAll', 'requests.viewOwn', 'assistant.use']);
+const IGNORE = new Set(['requests.create', 'requests.respond', 'requests.viewAll', 'requests.viewOwn']);
 const used = new Set();
 for (const file of files) {
   for (const match of readFileSync(file, 'utf8').matchAll(keyPattern)) {

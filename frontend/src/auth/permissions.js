@@ -16,7 +16,6 @@ export const PERMISSIONS = {
   'tubewells.manageAll': ['admin'],
   'users.manage': ['admin'],
   'reports.view': ['admin'],
-  'assistant.use': ['farmer'],
 };
 
 export const ROLES = ['farmer', 'owner', 'admin'];

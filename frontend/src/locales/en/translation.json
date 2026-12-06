@@ -82,7 +82,6 @@
     "irrigation": "Irrigation",
     "market": "Market Prices",
     "recommendations": "Recommendations",
-    "assistant": "AI Farming Assistant",
     "nearby": "Nearby Services",
     "myRequests": "My Tube Well Requests",
     "settings": "Settings",
@@ -170,7 +169,6 @@
     "subline": "PaaniPact connects farmers with nearby tube well owners, and brings crops, weather, soil and market prices together in one place.",
     "feature1": "Find tube wells near your farm on the map",
     "feature2": "Request water and follow the owner's reply",
-    "feature3": "Ask the farming assistant (simulated)",
     "prototypeNote": "University hackathon prototype · all data is sample data",
     "loginTitle": "Log in",
     "loginSubtitle": "Enter your mobile number and password.",
@@ -832,30 +830,6 @@
     "id": "Request ID",
     "dateTime": "Requested for",
     "adminInvolved": "Admin involved"
-  },
-  "assistant": {
-    "description": "Ask farming questions in Urdu or English.",
-    "simulatedNotice": "Simulated assistant: answers are prepared sample texts, not a real AI model. Real AI will be connected later. Always confirm advice with your local agriculture office.",
-    "chatLabel": "Chat with the farming assistant",
-    "welcomeTitle": "Assalam-o-alaikum, {{name}}!",
-    "welcomeText": "Ask about irrigation, crop problems, soil, fertilizer, pests, weather or tube well requests – or tap a suggested question below.",
-    "botName": "PaaniPact Assistant",
-    "you": "You",
-    "typing": "Assistant is typing",
-    "suggestedTitle": "Suggested questions",
-    "suggestions": {
-      "wheatIrrigation": "What is the best time to irrigate wheat?",
-      "yellowLeaves": "Why are my crop leaves turning yellow?",
-      "soilFertility": "How can I improve soil fertility?",
-      "heavyRain": "What precautions should I take before heavy rainfall?",
-      "cottonPests": "How can I control pests in cotton crops?"
-    },
-    "placeholder": "Type your question…",
-    "send": "Send",
-    "clear": "Clear conversation",
-    "clearTitle": "Clear conversation?",
-    "clearMessage": "All messages in this chat will be deleted from this device.",
-    "cleared": "Conversation cleared"
   },
   "owner": {
     "welcome": "Welcome, {{name}}!",

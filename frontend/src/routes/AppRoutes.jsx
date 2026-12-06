@@ -30,7 +30,6 @@ const MyBookingsPage = page(() => import('../pages/farmer/MyBookingsPage'));
 const CropProfilesPage = page(() => import('../pages/farmer/CropProfilesPage'));
 const AquaCropPage = page(() => import('../pages/farmer/AquaCropPage'));
 const WeatherPage = page(() => import('../pages/WeatherPage'));
-const AssistantPage = page(() => import('../pages/farmer/AssistantPage'));
 
 // Tubewell owner
 const OwnerDashboard = page(() => import('../pages/owner/OwnerDashboard'));
@@ -79,7 +78,6 @@ export function AppRoutes() {
             <Route path="/farmer/crops" element={<CropProfilesPage />} />
             <Route path="/farmer/aquacrop" element={<AquaCropPage />} />
             <Route path="/farmer/weather" element={<WeatherPage />} />
-            <Route path="/farmer/assistant" element={<AssistantPage />} />
             <Route path="/farmer/usage" element={<UsagePage />} />
             <Route path="/farmer/costs" element={<CostReportsPage />} />
           </Route>

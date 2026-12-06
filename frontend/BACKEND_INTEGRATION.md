@@ -21,7 +21,7 @@ Full purpose/input/output per function is in the JSDoc at the top of each `src/s
 - **aquaCropService**: getSimulationDefaults GET /aquacrop/defaults · runSimulation POST /aquacrop/simulate · getSimulationHistory GET /aquacrop/runs
 - **usageService**: GET/POST /water-usage · confirm POST /water-usage/{id}/confirm · DELETE /water-usage/{id}
 - **costService**: GET /sharing/cost-reports. Reports use persisted `SharedWaterParticipants.FixedCostShare` and `VariableCostShare`; hourly overtime is included in the fixed share. Payment status is not stored by the current schema.
-- **weatherService** GET /weather · **notificationService** GET /notifications, POST read / read-all · **assistantService** POST /assistant/ask
+- **weatherService** GET /weather · **notificationService** GET /notifications, POST read / read-all
 
 ## Fields pending confirmation
 - Login response shape (assumed `access_token` or `token` + `user`)

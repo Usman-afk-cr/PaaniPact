@@ -1,5 +1,4 @@
 import {
-  Bot,
   CalendarClock,
   ClipboardList,
   CloudSun,
@@ -42,7 +41,6 @@ export const NAV_BY_ROLE = {
           { path: '/farmer/crops', label: 'Crop Profiles', icon: Sprout, keywords: 'crops fields wheat stage' },
           { path: '/farmer/aquacrop', label: 'AquaCrop Insights', icon: Droplets, keywords: 'irrigation need simulation soil moisture' },
           { path: '/farmer/weather', label: 'Weather', icon: CloudSun, keywords: 'forecast rain' },
-          { path: '/farmer/assistant', label: 'AI Assistant', icon: Bot, keywords: 'chat help question search' },
         ],
       },
       {

@@ -51,13 +51,21 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response.data,
   (error) => {
+    console.error('[api] Request failed', {
+      method: error.config?.method?.toUpperCase(),
+      url: error.config?.url,
+      status: error.response?.status,
+      code: error.code,
+    });
     if (error.response) {
       const { status, data } = error.response;
       // FastAPI usually returns { detail: "…" } or { detail: [{ msg }] } for validation errors.
       const detail = Array.isArray(data?.detail) ? data.detail.map((d) => d.msg).join(', ') : data?.detail;
       return Promise.reject(new ApiError(detail || data?.message || `Request failed with status ${status}`, { status, data }));
     }
-    if (error.code === 'ECONNABORTED') return Promise.reject(new ApiError('The server took too long to respond. Please try again.'));
+    if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+      return Promise.reject(new ApiError('The server took too long to respond. Please try again.'));
+    }
     return Promise.reject(new ApiError('Could not reach the server. Check that the backend is running.'));
   },
 );

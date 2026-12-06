@@ -286,20 +286,6 @@ The frontend builds the sentence, e.g. *"Ahmed Raza updated the availability of 
 
 ---
 
-## AI farming assistant
-
-### `POST /assistant/chat`
-```json
-{ "message": "گندم کو پانی کب دوں؟", "language": "ur", "history": [{ "role": "user", "content": "…" }, { "role": "assistant", "content": "…" }] }
-```
-Returns:
-```json
-{ "reply": "…", "followUps": ["…"] }
-```
-The current frontend uses a **simulated** mock (keyword-matched sample answers) and labels it as such.
-
----
-
 ## Locations (Nearby Services map)
 
 ### `GET /locations/providers?lat=31.41&lng=73.07&radiusKm=50&category=fertilizer`

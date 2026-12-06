@@ -105,17 +105,7 @@ Ready-made scenarios for presenting PaaniPact to judges. Each one lists **who cl
 
 ---
 
-## Scenario 7 – AI farming assistant (simulated, ~1.5 min)
-
-1. Farmer → **زرعی مددگار (AI)** (*AI Farming Assistant*).
-2. Point at the yellow notice: *simulated, not a real AI yet*. **Be upfront about this with the judges.**
-3. Tap *گندم کو پانی دینے کا بہترین وقت کیا ہے؟* → typing animation → Urdu answer + follow-up chips.
-4. Type `cotton pests` (English) → it understands and answers in Urdu.
-5. Explain: "The chat UI and service layer are ready. Swapping in a real model means changing one service file (`aiAssistantService.js`)."
-
----
-
-## Scenario 8 – Built to plug into the backend (for technical judges, ~1 min)
+## Scenario 7 – Built to plug into the backend (for technical judges, ~1 min)
 
 1. **Settings → Data & integration**: shows *Mock data (prototype mode)* and the API base URL.
 2. Explain the architecture: every screen calls a **service** (`src/api/*Service.js`). Each service has a mock version and a real API version, and `VITE_USE_MOCK=false` switches the whole app to the backend.
@@ -129,7 +119,6 @@ Ready-made scenarios for presenting PaaniPact to judges. Each one lists **who cl
 | Question | Answer |
 | --- | --- |
 | Is the data real? | No. All people, tube wells, prices and weather are sample data, clearly labelled in the app. The backend will provide real data. |
-| Is the AI real? | Not yet. It's a simulated assistant with prepared answers, labelled as such. The UI and service are ready for a real model. |
 | How is login secured? | It isn't in the prototype: passwords are stored in the browser. Secure authentication (hashed passwords, tokens) will be done by the backend; the frontend already sends a Bearer token when one exists. |
 | What about privacy? | GPS is requested only on a button press. Owners see a farmer's full phone number only after accepting. Other farmers are shown at an approximate (~1 km) location. Admin actions are always attributed. |
 | Why Urdu by default? | Our users are Pakistani farmers. Urdu with a right-to-left layout is the most natural interface; English stays available. |
