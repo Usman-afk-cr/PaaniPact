@@ -37,7 +37,7 @@ def get_farmer_water_urgency(connection, farmer_id):
                 DailyIndicatorsJson,
                 ModelMetadataJson,
                 CompletedAt
-            FROM dbo.CropSimulationRecords
+            FROM CropSimulationRecords
             WHERE FarmerID = :farmer_id
               AND SimulationStatus = 'Completed'
             ORDER BY CompletedAt DESC, CreatedAt DESC

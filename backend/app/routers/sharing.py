@@ -51,18 +51,19 @@ def create_shared_session(
             slot = connection.execute(
                 text("""
                     SELECT
-                        a.SlotID,
-                        a.TubewellID,
-                        a.StartTime,
-                        a.EndTime,
-                        a.IsAvailable,
-                        t.OwnerID,
-                        t.IsActive,
-                        t.VerificationStatus
-                    FROM dbo.AvailabilitySlots AS a WITH (UPDLOCK, HOLDLOCK)
-                    INNER JOIN dbo.Tubewells AS t
-                          ON t.TubewellID = a.TubewellID
-                    WHERE a.SlotID = :slot_id
+                        a.slotid,
+                        a.tubewellid,
+                        a.starttime,
+                        a.endtime,
+                        a.isavailable,
+                        t.ownerid,
+                        t.isactive,
+                        t.verificationstatus
+                    FROM availabilityslots AS a
+                    INNER JOIN tubewells AS t
+                          ON t.tubewellid = a.tubewellid
+                    WHERE a.slotid = :slot_id
+                    FOR UPDATE OF a
                 """),
                 {"slot_id": data.slot_id}
             ).mappings().first()
@@ -73,19 +74,19 @@ def create_shared_session(
                     detail="Availability slot not found"
                 )
 
-            if slot["OwnerID"] != current_user["user_id"]:
+            if slot["ownerid"] != current_user["user_id"]:
                 raise HTTPException(
                     status_code=403,
                     detail="You do not own this tubewell"
                 )
 
-            if not slot["IsActive"]:
+            if not slot["isactive"]:
                 raise HTTPException(
                     status_code=400,
                     detail="Tubewell is inactive or not verified"
                 )
 
-            if not slot["IsAvailable"]:
+            if not slot["isavailable"]:
                 raise HTTPException(
                     status_code=409,
                     detail="This slot is not available"
@@ -94,10 +95,12 @@ def create_shared_session(
             # Prevent conflict with active normal bookings
             active_booking = connection.execute(
                 text("""
-                    SELECT TOP 1 BookingID
-                    FROM dbo.Bookings WITH (UPDLOCK, HOLDLOCK)
-                    WHERE SlotID = :slot_id
-                    AND BookingStatus IN ('Pending', 'Confirmed')
+                    SELECT bookingid
+                    FROM bookings
+                    WHERE slotid = :slot_id
+                    AND bookingstatus IN ('Pending', 'Confirmed')
+                    LIMIT 1
+                    FOR UPDATE
                 """),
                 {"slot_id": data.slot_id}
             ).first()
@@ -111,17 +114,16 @@ def create_shared_session(
             # Create shared session
             result = connection.execute(
                 text("""
-                    INSERT INTO dbo.SharedWaterSessions
+                    INSERT INTO sharedwatersessions
                     (
-                        SlotID,
-                        OwnerID,
-                        SessionTitle,
-                        FixedCostTotal,
-                        VariableCostTotal,
-                        MaxParticipants,
-                        SessionStatus
+                        slotid,
+                        ownerid,
+                        sessiontitle,
+                        fixedcosttotal,
+                        variablecosttotal,
+                        maxparticipants,
+                        sessionstatus
                     )
-                    OUTPUT INSERTED.SessionID
                     VALUES
                     (
                         :slot_id,
@@ -132,6 +134,7 @@ def create_shared_session(
                         :max_participants,
                         'Open'
                     )
+                    RETURNING sessionid
                 """),
                 {
                     "slot_id": data.slot_id,
@@ -148,9 +151,9 @@ def create_shared_session(
             # Reserve slot for this shared session
             connection.execute(
                 text("""
-                    UPDATE dbo.AvailabilitySlots
-                    SET IsAvailable = 0
-                    WHERE SlotID = :slot_id
+                    UPDATE availabilityslots
+                    SET isavailable = FALSE
+                    WHERE slotid = :slot_id
                 """),
                 {"slot_id": data.slot_id}
             )
@@ -180,40 +183,40 @@ def get_open_sessions(
         rows = connection.execute(
             text("""
                 SELECT
-                    s.SessionID,
-                    s.SlotID,
-                    a.TubewellID,
-                    s.OwnerID,
-                    s.SessionTitle,
-                    s.FixedCostTotal,
-                    s.VariableCostTotal,
-                    s.MaxParticipants,
-                    s.SessionStatus,
-                    s.CompletedAt,
-                    a.StartTime,
-                    a.EndTime,
-                    t.Title AS TubewellTitle,
-                    t.Address,
-                    t.Latitude,
-                    t.Longitude,
-                    t.HourlyRate,
-                    u.FullName AS OwnerName,
+                    s.sessionid,
+                    s.slotid,
+                    a.tubewellid,
+                    s.ownerid,
+                    s.sessiontitle,
+                    s.fixedcosttotal,
+                    s.variablecosttotal,
+                    s.maxparticipants,
+                    s.sessionstatus,
+                    s.completedat,
+                    a.starttime,
+                    a.endtime,
+                    t.title AS tubewelltitle,
+                    t.address,
+                    t.latitude,
+                    t.longitude,
+                    t.hourlyrate,
+                    u.fullname AS ownername,
                     (
                         SELECT COUNT(*)
-                        FROM dbo.SharedWaterParticipants p
-                        WHERE p.SessionID = s.SessionID
-                        AND p.ParticipantStatus IN ('Joined', 'Allocated', 'Completed')
-                    ) AS ParticipantCount
-                FROM dbo.SharedWaterSessions s
-                INNER JOIN dbo.AvailabilitySlots a
-                    ON a.SlotID = s.SlotID
-                INNER JOIN dbo.Tubewells t
-                    ON t.TubewellID = a.TubewellID
-                INNER JOIN dbo.AppUsers u
-                    ON u.UserID = s.OwnerID
-                WHERE s.SessionStatus = 'Open'
-                AND t.IsActive = 1
-                ORDER BY a.StartTime ASC
+                        FROM sharedwaterparticipants p
+                        WHERE p.sessionid = s.sessionid
+                        AND p.participantstatus IN ('Joined', 'Allocated', 'Completed')
+                    ) AS participantcount
+                FROM sharedwatersessions s
+                INNER JOIN availabilityslots a
+                    ON a.slotid = s.slotid
+                INNER JOIN tubewells t
+                    ON t.tubewellid = a.tubewellid
+                INNER JOIN appusers u
+                    ON u.userid = s.ownerid
+                WHERE s.sessionstatus = 'Open'
+                AND t.isactive = TRUE
+                ORDER BY a.starttime ASC
             """)
         ).mappings().all()
 
@@ -221,6 +224,8 @@ def get_open_sessions(
         "count": len(rows),
         "sessions": [dict(row) for row in rows]
     }
+
+
 # --------------------------------------------------
 # 3. FARMER JOINS A SHARED SESSION
 # --------------------------------------------------
@@ -239,13 +244,13 @@ def join_shared_session(
             session = connection.execute(
                 text("""
                     SELECT
-                        SessionID,
-                        OwnerID,
-                        MaxParticipants,
-                        SessionStatus
-                    FROM dbo.SharedWaterSessions
-                    WITH (UPDLOCK, HOLDLOCK)
-                    WHERE SessionID = :session_id
+                        sessionid,
+                        ownerid,
+                        maxparticipants,
+                        sessionstatus
+                    FROM sharedwatersessions
+                    WHERE sessionid = :session_id
+                    FOR UPDATE
                 """),
                 {"session_id": session_id}
             ).mappings().first()
@@ -256,13 +261,13 @@ def join_shared_session(
                     detail="Shared session not found"
                 )
 
-            if session["SessionStatus"] != "Open":
+            if session["sessionstatus"] != "Open":
                 raise HTTPException(
                     status_code=400,
                     detail="This session is no longer open"
                 )
 
-            if session["OwnerID"] == current_user["user_id"]:
+            if session["ownerid"] == current_user["user_id"]:
                 raise HTTPException(
                     status_code=400,
                     detail="Owner cannot join their own session"
@@ -270,10 +275,10 @@ def join_shared_session(
 
             existing = connection.execute(
                 text("""
-                    SELECT ParticipantID
-                    FROM dbo.SharedWaterParticipants
-                    WHERE SessionID = :session_id
-                    AND FarmerID = :farmer_id
+                    SELECT participantid
+                    FROM sharedwaterparticipants
+                    WHERE sessionid = :session_id
+                    AND farmerid = :farmer_id
                 """),
                 {
                     "session_id": session_id,
@@ -290,14 +295,14 @@ def join_shared_session(
             count = connection.execute(
                 text("""
                     SELECT COUNT(*)
-                    FROM dbo.SharedWaterParticipants
-                    WHERE SessionID = :session_id
-                    AND ParticipantStatus IN ('Joined', 'Allocated')
+                    FROM sharedwaterparticipants
+                    WHERE sessionid = :session_id
+                    AND participantstatus IN ('Joined', 'Allocated')
                 """),
                 {"session_id": session_id}
             ).scalar_one()
 
-            if count >= session["MaxParticipants"]:
+            if count >= session["maxparticipants"]:
                 raise HTTPException(
                     status_code=409,
                     detail="Session has reached maximum participants"
@@ -306,11 +311,11 @@ def join_shared_session(
             if data.crop_profile_id is not None:
                 crop_profile = connection.execute(
                     text("""
-                        SELECT CropProfileID
-                        FROM dbo.FarmerCropProfiles
-                        WHERE CropProfileID = :profile_id
-                          AND FarmerID = :farmer_id
-                          AND IsActive = 1
+                        SELECT cropprofileid
+                        FROM farmercropprofiles
+                        WHERE cropprofileid = :profile_id
+                          AND farmerid = :farmer_id
+                          AND isactive = TRUE
                     """),
                     {
                         "profile_id": data.crop_profile_id,
@@ -326,14 +331,13 @@ def join_shared_session(
 
             result = connection.execute(
                 text("""
-                    INSERT INTO dbo.SharedWaterParticipants
+                    INSERT INTO sharedwaterparticipants
                     (
-                        SessionID,
-                        FarmerID,
-                        RequestedMinutes,
-                        ParticipantStatus
+                        sessionid,
+                        farmerid,
+                        requestedminutes,
+                        participantstatus
                     )
-                    OUTPUT INSERTED.ParticipantID
                     VALUES
                     (
                         :session_id,
@@ -341,6 +345,7 @@ def join_shared_session(
                         :requested_minutes,
                         'Joined'
                     )
+                    RETURNING participantid
                 """),
                 {
                     "session_id": session_id,
@@ -381,25 +386,25 @@ def get_session_details(
         session = connection.execute(
             text("""
                 SELECT
-                    s.SessionID,
-                    s.SlotID,
-                    s.OwnerID,
-                    s.SessionTitle,
-                    s.FixedCostTotal,
-                    s.VariableCostTotal,
-                    s.MaxParticipants,
-                    s.SessionStatus,
-                    s.CompletedAt,
-                    a.StartTime,
-                    a.EndTime,
-                    t.Title AS TubewellTitle,
-                    t.HourlyRate
-                FROM dbo.SharedWaterSessions s
-                INNER JOIN dbo.AvailabilitySlots a
-                    ON a.SlotID = s.SlotID
-                INNER JOIN dbo.Tubewells t
-                    ON t.TubewellID = a.TubewellID
-                WHERE s.SessionID = :session_id
+                    s.sessionid,
+                    s.slotid,
+                    s.ownerid,
+                    s.sessiontitle,
+                    s.fixedcosttotal,
+                    s.variablecosttotal,
+                    s.maxparticipants,
+                    s.sessionstatus,
+                    s.completedat,
+                    a.starttime,
+                    a.endtime,
+                    t.title AS tubewelltitle,
+                    t.hourlyrate
+                FROM sharedwatersessions s
+                INNER JOIN availabilityslots a
+                    ON a.slotid = s.slotid
+                INNER JOIN tubewells t
+                    ON t.tubewellid = a.tubewellid
+                WHERE s.sessionid = :session_id
             """),
             {"session_id": session_id}
         ).mappings().first()
@@ -410,15 +415,15 @@ def get_session_details(
                 detail="Session not found"
             )
 
-        is_owner = session["OwnerID"] == current_user["user_id"]
+        is_owner = session["ownerid"] == current_user["user_id"]
 
         is_participant = connection.execute(
             text("""
-                SELECT ParticipantID
-                FROM dbo.SharedWaterParticipants
-                WHERE SessionID = :session_id
-                AND FarmerID = :farmer_id
-                AND ParticipantStatus IN ('Joined', 'Allocated', 'Completed')
+                SELECT participantid
+                FROM sharedwaterparticipants
+                WHERE sessionid = :session_id
+                AND farmerid = :farmer_id
+                AND participantstatus IN ('Joined', 'Allocated', 'Completed')
             """),
             {
                 "session_id": session_id,
@@ -428,7 +433,7 @@ def get_session_details(
 
         is_open_farmer = (
             current_user.get("role") == "Farmer"
-            and session["SessionStatus"] == "Open"
+            and session["sessionstatus"] == "Open"
         )
 
         if not is_owner and not is_participant and not is_open_farmer:
@@ -440,20 +445,20 @@ def get_session_details(
         participants = connection.execute(
             text("""
                 SELECT
-                    p.ParticipantID,
-                    p.FarmerID,
-                    u.FullName AS FarmerName,
-                    p.RequestedMinutes,
-                    CASE WHEN :is_owner = 1 OR p.FarmerID = :farmer_id THEN p.AllocatedMinutes END AS AllocatedMinutes,
-                    CASE WHEN :is_owner = 1 OR p.FarmerID = :farmer_id THEN p.PriorityScore END AS PriorityScore,
-                    CASE WHEN :is_owner = 1 OR p.FarmerID = :farmer_id THEN p.PriorityWeight END AS PriorityWeight,
-                    CASE WHEN :is_owner = 1 OR p.FarmerID = :farmer_id THEN p.TurnOrder END AS TurnOrder,
-                    p.ParticipantStatus
-                FROM dbo.SharedWaterParticipants p
-                INNER JOIN dbo.AppUsers u
-                    ON u.UserID = p.FarmerID
-                WHERE p.SessionID = :session_id
-                ORDER BY p.TurnOrder, p.JoinedAt
+                    p.participantid,
+                    p.farmerid,
+                    u.fullname AS farmername,
+                    p.requestedminutes,
+                    CASE WHEN :is_owner = 1 OR p.farmerid = :farmer_id THEN p.allocatedminutes END AS allocatedminutes,
+                    CASE WHEN :is_owner = 1 OR p.farmerid = :farmer_id THEN p.priorityscore END AS priorityscore,
+                    CASE WHEN :is_owner = 1 OR p.farmerid = :farmer_id THEN p.priorityweight END AS priorityweight,
+                    CASE WHEN :is_owner = 1 OR p.farmerid = :farmer_id THEN p.turnorder END AS turnorder,
+                    p.participantstatus
+                FROM sharedwaterparticipants p
+                INNER JOIN appusers u
+                    ON u.userid = p.farmerid
+                WHERE p.sessionid = :session_id
+                ORDER BY p.turnorder, p.joinedat
             """),
             {
                 "session_id": session_id,
@@ -483,31 +488,31 @@ def get_my_sessions(
         rows = connection.execute(
             text("""
                 SELECT
-                    s.SessionID,
-                    s.SlotID,
-                    a.TubewellID,
-                    s.SessionTitle,
-                    s.FixedCostTotal,
-                    s.VariableCostTotal,
-                    s.MaxParticipants,
-                    s.SessionStatus,
-                    s.CompletedAt,
-                    a.StartTime,
-                    a.EndTime,
-                    t.Title AS TubewellTitle,
+                    s.sessionid,
+                    s.slotid,
+                    a.tubewellid,
+                    s.sessiontitle,
+                    s.fixedcosttotal,
+                    s.variablecosttotal,
+                    s.maxparticipants,
+                    s.sessionstatus,
+                    s.completedat,
+                    a.starttime,
+                    a.endtime,
+                    t.title AS tubewelltitle,
                     (
                         SELECT COUNT(*)
-                        FROM dbo.SharedWaterParticipants p
-                        WHERE p.SessionID = s.SessionID
-                        AND p.ParticipantStatus IN ('Joined', 'Allocated', 'Completed')
-                    ) AS ParticipantCount
-                FROM dbo.SharedWaterSessions s
-                INNER JOIN dbo.AvailabilitySlots a
-                    ON a.SlotID = s.SlotID
-                INNER JOIN dbo.Tubewells t
-                    ON t.TubewellID = a.TubewellID
-                WHERE s.OwnerID = :owner_id
-                ORDER BY s.CreatedAt DESC
+                        FROM sharedwaterparticipants p
+                        WHERE p.sessionid = s.sessionid
+                        AND p.participantstatus IN ('Joined', 'Allocated', 'Completed')
+                    ) AS participantcount
+                FROM sharedwatersessions s
+                INNER JOIN availabilityslots a
+                    ON a.slotid = s.slotid
+                INNER JOIN tubewells t
+                    ON t.tubewellid = a.tubewellid
+                WHERE s.ownerid = :owner_id
+                ORDER BY s.createdat DESC
             """),
             {"owner_id": current_user["user_id"]}
         ).mappings().all()
@@ -532,82 +537,82 @@ def get_my_participation(
         rows = connection.execute(
             text("""
                 SELECT
-                    p.ParticipantID,
-                    p.SessionID,
-                    p.FarmerID,
-                    p.RequestedMinutes,
-                    p.AllocatedMinutes,
-                    p.PriorityScore,
-                    p.PriorityWeight,
-                    p.TurnOrder,
-                    p.FixedCostShare,
-                    p.VariableCostShare,
-                    p.ParticipantStatus,
-                    p.JoinedAt,
-                    s.CompletedAt,
-                    s.MaxParticipants,
-                    s.FixedCostTotal,
-                    s.VariableCostTotal,
-                    s.SessionTitle,
-                    s.SessionStatus,
-                    s.OwnerID,
-                    u.FullName AS OwnerName,
-                    a.StartTime,
-                    a.EndTime,
-                    t.Title AS TubewellTitle,
-                    t.Address,
+                    p.participantid,
+                    p.sessionid,
+                    p.farmerid,
+                    p.requestedminutes,
+                    p.allocatedminutes,
+                    p.priorityscore,
+                    p.priorityweight,
+                    p.turnorder,
+                    p.fixedcostshare,
+                    p.variablecostshare,
+                    p.participantstatus,
+                    p.joinedat,
+                    s.completedat,
+                    s.maxparticipants,
+                    s.fixedcosttotal,
+                    s.variablecosttotal,
+                    s.sessiontitle,
+                    s.sessionstatus,
+                    s.ownerid,
+                    u.fullname AS ownername,
+                    a.starttime,
+                    a.endtime,
+                    t.title AS tubewelltitle,
+                    t.address,
                     (
                         SELECT COUNT(*)
-                        FROM dbo.SharedWaterParticipants member
-                        WHERE member.SessionID = p.SessionID
-                          AND member.ParticipantStatus IN ('Joined', 'Allocated', 'Completed')
-                    ) AS ParticipantCount,
+                        FROM sharedwaterparticipants member
+                        WHERE member.sessionid = p.sessionid
+                          AND member.participantstatus IN ('Joined', 'Allocated', 'Completed')
+                    ) AS participantcount,
                     (
-                        SELECT SUM(requested.RequestedMinutes)
-                        FROM dbo.SharedWaterParticipants requested
-                        WHERE requested.SessionID = p.SessionID
-                          AND requested.ParticipantStatus IN ('Joined', 'Allocated', 'Completed')
-                    ) AS TotalRequestedMinutes,
+                        SELECT SUM(requested.requestedminutes)
+                        FROM sharedwaterparticipants requested
+                        WHERE requested.sessionid = p.sessionid
+                          AND requested.participantstatus IN ('Joined', 'Allocated', 'Completed')
+                    ) AS totalrequestedminutes,
                     (
-                        SELECT SUM(previous.AllocatedMinutes)
-                        FROM dbo.SharedWaterParticipants previous
-                        WHERE previous.SessionID = p.SessionID
-                          AND previous.ParticipantStatus IN ('Allocated', 'Completed')
+                        SELECT SUM(previous.allocatedminutes)
+                        FROM sharedwaterparticipants previous
+                        WHERE previous.sessionid = p.sessionid
+                          AND previous.participantstatus IN ('Allocated', 'Completed')
                           AND (
-                              previous.TurnOrder < p.TurnOrder
+                              previous.turnorder < p.turnorder
                               OR (
-                                  previous.TurnOrder = p.TurnOrder
+                                  previous.turnorder = p.turnorder
                                   AND (
-                                      previous.JoinedAt < p.JoinedAt
+                                      previous.joinedat < p.joinedat
                                       OR (
-                                          previous.JoinedAt = p.JoinedAt
-                                          AND previous.ParticipantID < p.ParticipantID
+                                          previous.joinedat = p.joinedat
+                                          AND previous.participantid < p.participantid
                                       )
                                   )
                               )
                           )
-                    ) AS MinutesBeforeTurn,
+                    ) AS minutesbeforeturn,
                     (
-                        SELECT SUM(w.ActualMinutes)
-                        FROM dbo.WaterUsageRecords w
-                        WHERE w.ParticipantID = p.ParticipantID
-                    ) AS ActualMinutes,
+                        SELECT SUM(w.actualminutes)
+                        FROM waterusagerecords w
+                        WHERE w.participantid = p.participantid
+                    ) AS actualminutes,
                     (
-                        SELECT SUM(w.ActualWaterM3)
-                        FROM dbo.WaterUsageRecords w
-                        WHERE w.ParticipantID = p.ParticipantID
-                    ) AS ActualWaterM3
-                FROM dbo.SharedWaterParticipants p
-                INNER JOIN dbo.SharedWaterSessions s
-                    ON s.SessionID = p.SessionID
-                INNER JOIN dbo.AppUsers u
-                    ON u.UserID = s.OwnerID
-                INNER JOIN dbo.AvailabilitySlots a
-                    ON a.SlotID = s.SlotID
-                INNER JOIN dbo.Tubewells t
-                    ON t.TubewellID = a.TubewellID
-                WHERE p.FarmerID = :farmer_id
-                ORDER BY p.JoinedAt DESC
+                        SELECT SUM(w.actualwaterm3)
+                        FROM waterusagerecords w
+                        WHERE w.participantid = p.participantid
+                    ) AS actualwaterm3
+                FROM sharedwaterparticipants p
+                INNER JOIN sharedwatersessions s
+                    ON s.sessionid = p.sessionid
+                INNER JOIN appusers u
+                    ON u.userid = s.ownerid
+                INNER JOIN availabilityslots a
+                    ON a.slotid = s.slotid
+                INNER JOIN tubewells t
+                    ON t.tubewellid = a.tubewellid
+                WHERE p.farmerid = :farmer_id
+                ORDER BY p.joinedat DESC
             """),
             {"farmer_id": current_user["user_id"]}
         ).mappings().all()
@@ -624,9 +629,9 @@ def get_shared_usage(
 ):
     role = current_user.get("role")
     if role == "Owner":
-        where_clause = "s.OwnerID = :user_id"
+        where_clause = "s.ownerid = :user_id"
     elif role == "Farmer":
-        where_clause = "p.FarmerID = :user_id"
+        where_clause = "p.farmerid = :user_id"
     else:
         raise HTTPException(
             status_code=403,
@@ -637,79 +642,79 @@ def get_shared_usage(
         rows = connection.execute(
             text(f"""
                 SELECT
-                    MAX(w.UsageID) AS UsageID,
-                    p.ParticipantID,
-                    p.SessionID,
-                    p.FarmerID,
-                    farmer.FullName AS FarmerName,
-                    s.SessionTitle,
-                    s.SessionStatus,
-                    t.Title AS TubewellTitle,
-                    a.StartTime,
-                    a.EndTime,
-                    t.HourlyRate,
-                    MAX(w.UsageDate) AS UsageDate,
-                    MAX(w.CreatedAt) AS CreatedAt,
-                    MAX(w.Notes) AS Notes,
-                    SUM(w.ActualMinutes) AS ActualMinutes,
-                    SUM(w.ActualWaterM3) AS ActualWaterM3,
-                    p.AllocatedMinutes,
+                    MAX(w.usageid) AS usageid,
+                    p.participantid,
+                    p.sessionid,
+                    p.farmerid,
+                    farmer.fullname AS farmername,
+                    s.sessiontitle,
+                    s.sessionstatus,
+                    t.title AS tubewelltitle,
+                    a.starttime,
+                    a.endtime,
+                    t.hourlyrate,
+                    MAX(w.usagedate) AS usagedate,
+                    MAX(w.createdat) AS createdat,
+                    MAX(w.notes) AS notes,
+                    SUM(w.actualminutes) AS actualminutes,
+                    SUM(w.actualwaterm3) AS actualwaterm3,
+                    p.allocatedminutes,
                     CASE
-                        WHEN SUM(w.ActualMinutes) > p.AllocatedMinutes
-                        THEN SUM(w.ActualMinutes) - p.AllocatedMinutes
+                        WHEN SUM(w.actualminutes) > p.allocatedminutes
+                        THEN SUM(w.actualminutes) - p.allocatedminutes
                         ELSE 0
-                    END AS OvertimeMinutes,
-                    COUNT(w.UsageID) AS ReportCount,
+                    END AS overtimeminutes,
+                    COUNT(w.usageid) AS reportcount,
                     CASE
-                        WHEN COUNT(w.UsageID) = 0
-                             AND p.ParticipantStatus = 'Joined'
+                        WHEN COUNT(w.usageid) = 0
+                             AND p.participantstatus = 'Joined'
                         THEN 'Awaiting Allocation'
-                        WHEN COUNT(w.UsageID) = 0
-                             AND p.ParticipantStatus = 'Completed'
+                        WHEN COUNT(w.usageid) = 0
+                             AND p.participantstatus = 'Completed'
                         THEN 'Completed - No Usage Recorded'
-                        WHEN COUNT(w.UsageID) = 0 THEN 'Awaiting Report'
-                        WHEN p.ParticipantStatus = 'Completed' THEN 'Confirmed'
+                        WHEN COUNT(w.usageid) = 0 THEN 'Awaiting Report'
+                        WHEN p.participantstatus = 'Completed' THEN 'Confirmed'
                         ELSE 'Awaiting Confirmation'
-                    END AS SubmissionStatus,
-                    p.FixedCostShare,
-                    p.VariableCostShare,
-                    p.ParticipantStatus
-                FROM dbo.SharedWaterParticipants p
-                INNER JOIN dbo.SharedWaterSessions s
-                    ON s.SessionID = p.SessionID
-                INNER JOIN dbo.AppUsers farmer
-                    ON farmer.UserID = p.FarmerID
-                INNER JOIN dbo.AvailabilitySlots a
-                    ON a.SlotID = s.SlotID
-                INNER JOIN dbo.Tubewells t
-                    ON t.TubewellID = a.TubewellID
-                LEFT JOIN dbo.WaterUsageRecords w
-                    ON w.ParticipantID = p.ParticipantID
+                    END AS submissionstatus,
+                    p.fixedcostshare,
+                    p.variablecostshare,
+                    p.participantstatus
+                FROM sharedwaterparticipants p
+                INNER JOIN sharedwatersessions s
+                    ON s.sessionid = p.sessionid
+                INNER JOIN appusers farmer
+                    ON farmer.userid = p.farmerid
+                INNER JOIN availabilityslots a
+                    ON a.slotid = s.slotid
+                INNER JOIN tubewells t
+                    ON t.tubewellid = a.tubewellid
+                LEFT JOIN waterusagerecords w
+                    ON w.participantid = p.participantid
                 WHERE {where_clause}
-                  AND p.ParticipantStatus IN ('Joined', 'Allocated', 'Completed')
+                  AND p.participantstatus IN ('Joined', 'Allocated', 'Completed')
                 GROUP BY
-                    p.ParticipantID,
-                    p.SessionID,
-                    p.FarmerID,
-                    farmer.FullName,
-                    s.SessionTitle,
-                    s.SessionStatus,
-                    t.Title,
-                    a.StartTime,
-                    a.EndTime,
-                    t.HourlyRate,
-                    p.AllocatedMinutes,
-                    p.TurnOrder,
-                    p.ParticipantStatus,
-                    p.FixedCostShare,
-                    p.VariableCostShare
-                ORDER BY MAX(w.UsageDate) DESC, p.SessionID DESC, p.TurnOrder
+                    p.participantid,
+                    p.sessionid,
+                    p.farmerid,
+                    farmer.fullname,
+                    s.sessiontitle,
+                    s.sessionstatus,
+                    t.title,
+                    a.starttime,
+                    a.endtime,
+                    t.hourlyrate,
+                    p.allocatedminutes,
+                    p.turnorder,
+                    p.participantstatus,
+                    p.fixedcostshare,
+                    p.variablecostshare
+                ORDER BY MAX(w.usagedate) DESC, p.sessionid DESC, p.turnorder
             """),
             {"user_id": current_user["user_id"]}
         ).mappings().all()
 
     turns = [dict(row) for row in rows]
-    usage = [turn for turn in turns if turn["ActualMinutes"] is not None]
+    usage = [turn for turn in turns if turn["actualminutes"] is not None]
 
     return {
         "count": len(usage),
@@ -735,28 +740,29 @@ class WaterUsageCreate(BaseModel):
 
 
 def _get_owned_shared_session(connection, session_id, owner_id, lock=False):
-    lock_clause = " WITH (UPDLOCK, HOLDLOCK)" if lock else ""
+    lock_clause = " FOR UPDATE OF s" if lock else ""
 
     return connection.execute(
         text(f"""
             SELECT
-                s.SessionID,
-                s.SlotID,
-                s.OwnerID,
-                s.FixedCostTotal,
-                s.VariableCostTotal,
-                s.SessionStatus,
-                s.CompletedAt,
-                a.StartTime,
-                a.EndTime,
-                t.HourlyRate
-            FROM dbo.SharedWaterSessions s{lock_clause}
-            INNER JOIN dbo.AvailabilitySlots a
-                ON a.SlotID = s.SlotID
-            INNER JOIN dbo.Tubewells t
-                ON t.TubewellID = a.TubewellID
-            WHERE s.SessionID = :session_id
-              AND s.OwnerID = :owner_id
+                s.sessionid,
+                s.slotid,
+                s.ownerid,
+                s.fixedcosttotal,
+                s.variablecosttotal,
+                s.sessionstatus,
+                s.completedat,
+                a.starttime,
+                a.endtime,
+                t.hourlyrate
+            FROM sharedwatersessions s
+            INNER JOIN availabilityslots a
+                ON a.slotid = s.slotid
+            INNER JOIN tubewells t
+                ON t.tubewellid = a.tubewellid
+            WHERE s.sessionid = :session_id
+              AND s.ownerid = :owner_id
+            {lock_clause}
         """),
         {
             "session_id": session_id,
@@ -769,25 +775,25 @@ def _get_session_participants(connection, session_id):
     rows = connection.execute(
         text("""
             SELECT
-                p.ParticipantID,
-                p.SessionID,
-                p.FarmerID,
-                p.RequestedMinutes,
-                p.AllocatedMinutes,
-                p.PriorityScore,
-                p.PriorityWeight,
-                p.TurnOrder,
-                p.FixedCostShare,
-                p.VariableCostShare,
-                p.ParticipantStatus,
-                p.JoinedAt,
-                u.FullName AS FarmerName
-            FROM dbo.SharedWaterParticipants p
-            INNER JOIN dbo.AppUsers u
-                ON u.UserID = p.FarmerID
-            WHERE p.SessionID = :session_id
-              AND p.ParticipantStatus IN ('Joined', 'Allocated')
-            ORDER BY p.JoinedAt, p.ParticipantID
+                p.participantid,
+                p.sessionid,
+                p.farmerid,
+                p.requestedminutes,
+                p.allocatedminutes,
+                p.priorityscore,
+                p.priorityweight,
+                p.turnorder,
+                p.fixedcostshare,
+                p.variablecostshare,
+                p.participantstatus,
+                p.joinedat,
+                u.fullname AS farmername
+            FROM sharedwaterparticipants p
+            INNER JOIN appusers u
+                ON u.userid = p.farmerid
+            WHERE p.sessionid = :session_id
+              AND p.participantstatus IN ('Joined', 'Allocated')
+            ORDER BY p.joinedat, p.participantid
         """),
         {"session_id": session_id}
     ).mappings().all()
@@ -799,21 +805,21 @@ def _get_actual_water_totals(connection, session_id):
     rows = connection.execute(
         text("""
             SELECT
-                p.ParticipantID,
-                SUM(w.ActualWaterM3) AS ActualWaterM3
-            FROM dbo.SharedWaterParticipants p
-            LEFT JOIN dbo.WaterUsageRecords w
-                ON w.ParticipantID = p.ParticipantID
-            WHERE p.SessionID = :session_id
-            GROUP BY p.ParticipantID
+                p.participantid,
+                SUM(w.actualwaterm3) AS actualwaterm3
+            FROM sharedwaterparticipants p
+            LEFT JOIN waterusagerecords w
+                ON w.participantid = p.participantid
+            WHERE p.sessionid = :session_id
+            GROUP BY p.participantid
         """),
         {"session_id": session_id}
     ).mappings().all()
 
     return {
-        int(row["ParticipantID"]): (
-            Decimal(str(row["ActualWaterM3"]))
-            if row["ActualWaterM3"] is not None else None
+        int(row["participantid"]): (
+            Decimal(str(row["actualwaterm3"]))
+            if row["actualwaterm3"] is not None else None
         )
         for row in rows
     }
@@ -823,21 +829,21 @@ def _get_actual_minute_totals(connection, session_id):
     rows = connection.execute(
         text("""
             SELECT
-                p.ParticipantID,
-                SUM(w.ActualMinutes) AS ActualMinutes
-            FROM dbo.SharedWaterParticipants p
-            LEFT JOIN dbo.WaterUsageRecords w
-                ON w.ParticipantID = p.ParticipantID
-            WHERE p.SessionID = :session_id
-            GROUP BY p.ParticipantID
+                p.participantid,
+                SUM(w.actualminutes) AS actualminutes
+            FROM sharedwaterparticipants p
+            LEFT JOIN waterusagerecords w
+                ON w.participantid = p.participantid
+            WHERE p.sessionid = :session_id
+            GROUP BY p.participantid
         """),
         {"session_id": session_id}
     ).mappings().all()
 
     return {
-        int(row["ParticipantID"]): (
-            Decimal(str(row["ActualMinutes"]))
-            if row["ActualMinutes"] is not None else None
+        int(row["participantid"]): (
+            Decimal(str(row["actualminutes"]))
+            if row["actualminutes"] is not None else None
         )
         for row in rows
     }
@@ -847,18 +853,19 @@ def _persist_completed_session_costs(connection, session_id):
     session = connection.execute(
         text("""
             SELECT
-                s.OwnerID,
-                s.FixedCostTotal,
-                s.VariableCostTotal,
-                s.SessionStatus,
-                t.HourlyRate
-            FROM dbo.SharedWaterSessions s WITH (UPDLOCK, HOLDLOCK)
-            INNER JOIN dbo.AvailabilitySlots a
-                ON a.SlotID = s.SlotID
-            INNER JOIN dbo.Tubewells t
-                ON t.TubewellID = a.TubewellID
-            WHERE s.SessionID = :session_id
-              AND LOWER(LTRIM(RTRIM(s.SessionStatus))) = 'completed'
+                s.ownerid,
+                s.fixedcosttotal,
+                s.variablecosttotal,
+                s.sessionstatus,
+                t.hourlyrate
+            FROM sharedwatersessions s
+            INNER JOIN availabilityslots a
+                ON a.slotid = s.slotid
+            INNER JOIN tubewells t
+                ON t.tubewellid = a.tubewellid
+            WHERE s.sessionid = :session_id
+              AND LOWER(TRIM(s.sessionstatus)) = 'completed'
+            FOR UPDATE OF s
         """),
         {"session_id": session_id}
     ).mappings().first()
@@ -869,58 +876,59 @@ def _persist_completed_session_costs(connection, session_id):
     participants = connection.execute(
         text("""
             SELECT
-                p.ParticipantID,
-                p.AllocatedMinutes,
-                p.FixedCostShare,
-                p.VariableCostShare,
-                p.ParticipantStatus
-            FROM dbo.SharedWaterParticipants p WITH (UPDLOCK, HOLDLOCK)
-            WHERE p.SessionID = :session_id
-              AND p.ParticipantStatus IN ('Allocated', 'Completed')
-            ORDER BY p.TurnOrder, p.JoinedAt, p.ParticipantID
+                p.participantid,
+                p.allocatedminutes,
+                p.fixedcostshare,
+                p.variablecostshare,
+                p.participantstatus
+            FROM sharedwaterparticipants p
+            WHERE p.sessionid = :session_id
+              AND p.participantstatus IN ('Allocated', 'Completed')
+            ORDER BY p.turnorder, p.joinedat, p.participantid
+            FOR UPDATE
         """),
         {"session_id": session_id}
     ).mappings().all()
     participants = [dict(row) for row in participants]
 
     if not participants or any(
-        participant["ParticipantStatus"] != "Completed"
-        or participant["AllocatedMinutes"] is None
+        participant["participantstatus"] != "Completed"
+        or participant["allocatedminutes"] is None
         for participant in participants
     ):
         return False
 
     actual_minutes = _get_actual_minute_totals(connection, session_id)
-    if any(actual_minutes.get(int(p["ParticipantID"])) is None for p in participants):
+    if any(actual_minutes.get(int(p["participantid"])) is None for p in participants):
         return False
 
     cost_results, _ = calculate_cost_shares(
         participants,
-        session["FixedCostTotal"],
-        session["VariableCostTotal"],
+        session["fixedcosttotal"],
+        session["variablecosttotal"],
         _get_actual_water_totals(connection, session_id),
         actual_minutes,
-        session["HourlyRate"],
+        session["hourlyrate"],
     )
 
     for participant in participants:
-        participant_id = int(participant["ParticipantID"])
+        participant_id = int(participant["participantid"])
         cost = cost_results[participant_id]
         if (
-            participant["FixedCostShare"] is None
-            or Decimal(str(participant["FixedCostShare"])) != cost["fixed_cost_share"]
-            or participant["VariableCostShare"] is None
-            or Decimal(str(participant["VariableCostShare"])) != cost["variable_cost_share"]
+            participant["fixedcostshare"] is None
+            or Decimal(str(participant["fixedcostshare"])) != cost["fixed_cost_share"]
+            or participant["variablecostshare"] is None
+            or Decimal(str(participant["variablecostshare"])) != cost["variable_cost_share"]
         ):
             connection.execute(
                 text("""
-                    UPDATE dbo.SharedWaterParticipants
+                    UPDATE sharedwaterparticipants
                     SET
-                        FixedCostShare = :fixed_cost,
-                        VariableCostShare = :variable_cost
-                    WHERE ParticipantID = :participant_id
-                      AND SessionID = :session_id
-                      AND ParticipantStatus = 'Completed'
+                        fixedcostshare = :fixed_cost,
+                        variablecostshare = :variable_cost
+                    WHERE participantid = :participant_id
+                      AND sessionid = :session_id
+                      AND participantstatus = 'Completed'
                 """),
                 {
                     "fixed_cost": cost["fixed_cost_share"],
@@ -959,7 +967,7 @@ def allocate_shared_session(
                 detail="Shared session not found"
             )
 
-        if session["SessionStatus"] != "Open":
+        if session["sessionstatus"] != "Open":
             raise HTTPException(
                 status_code=409,
                 detail="Only an Open session can be allocated"
@@ -967,7 +975,7 @@ def allocate_shared_session(
 
         slot_minutes = Decimal(
             str(
-                (session["EndTime"] - session["StartTime"])
+                (session["endtime"] - session["starttime"])
                 .total_seconds() / 60
             )
         )
@@ -993,14 +1001,14 @@ def allocate_shared_session(
         assessments = {}
 
         for participant in participants:
-            farmer_id = participant["FarmerID"]
+            farmer_id = participant["farmerid"]
 
             assessment = get_farmer_water_urgency(
                 connection,
                 farmer_id
             )
 
-            assessments[participant["ParticipantID"]] = assessment
+            assessments[participant["participantid"]] = assessment
 
             participant["PriorityScore"] = Decimal(
                 str(assessment["urgency_score"])
@@ -1019,20 +1027,20 @@ def allocate_shared_session(
         ordered = build_turn_order(participants)
 
         turn_orders = {
-            participant["ParticipantID"]: index
+            participant["participantid"]: index
             for index, participant in enumerate(ordered, start=1)
         }
 
         # 4. Initial cost allocation uses allocated minutes.
         for participant in participants:
             participant["AllocatedMinutes"] = allocations[
-                participant["ParticipantID"]
+                participant["participantid"]
             ]
 
         cost_results, cost_basis = calculate_cost_shares(
             participants,
-            session["FixedCostTotal"],
-            session["VariableCostTotal"]
+            session["fixedcosttotal"],
+            session["variablecosttotal"]
         )
 
         total_allocated = sum(
@@ -1048,24 +1056,24 @@ def allocate_shared_session(
 
         # 5. Persist allocation results atomically.
         for participant in participants:
-            participant_id = participant["ParticipantID"]
+            participant_id = participant["participantid"]
             assessment = assessments[participant_id]
             cost = cost_results[participant_id]
 
             connection.execute(
                 text("""
-                    UPDATE dbo.SharedWaterParticipants
+                    UPDATE sharedwaterparticipants
                     SET
-                        PriorityScore = :priority_score,
-                        PriorityWeight = :priority_weight,
-                        TurnOrder = :turn_order,
-                        AllocatedMinutes = :allocated_minutes,
-                        FixedCostShare = :fixed_cost,
-                        VariableCostShare = :variable_cost,
-                        ParticipantStatus = 'Allocated'
-                    WHERE ParticipantID = :participant_id
-                      AND SessionID = :session_id
-                      AND ParticipantStatus = 'Joined'
+                        priorityscore = :priority_score,
+                        priorityweight = :priority_weight,
+                        turnorder = :turn_order,
+                        allocatedminutes = :allocated_minutes,
+                        fixedcostshare = :fixed_cost,
+                        variablecostshare = :variable_cost,
+                        participantstatus = 'Allocated'
+                    WHERE participantid = :participant_id
+                      AND sessionid = :session_id
+                      AND participantstatus = 'Joined'
                 """),
                 {
                     "priority_score": assessment["urgency_score"],
@@ -1081,13 +1089,13 @@ def allocate_shared_session(
 
         connection.execute(
             text("""
-                UPDATE dbo.SharedWaterSessions
+                UPDATE sharedwatersessions
                 SET
-                    SessionStatus = 'Allocated',
-                    UpdatedAt = SYSUTCDATETIME()
-                WHERE SessionID = :session_id
-                  AND OwnerID = :owner_id
-                  AND SessionStatus = 'Open'
+                    sessionstatus = 'Allocated',
+                    updatedat = NOW()
+                WHERE sessionid = :session_id
+                  AND ownerid = :owner_id
+                  AND sessionstatus = 'Open'
             """),
             {
                 "session_id": session_id,
@@ -1098,15 +1106,15 @@ def allocate_shared_session(
         report = []
 
         for participant in ordered:
-            participant_id = participant["ParticipantID"]
+            participant_id = participant["participantid"]
             assessment = assessments[participant_id]
             cost = cost_results[participant_id]
 
             report.append({
                 "participant_id": participant_id,
-                "farmer_id": participant["FarmerID"],
-                "farmer_name": participant["FarmerName"],
-                "requested_minutes": float(participant["RequestedMinutes"]),
+                "farmer_id": participant["farmerid"],
+                "farmer_name": participant["farmername"],
+                "requested_minutes": float(participant["requestedminutes"]),
                 "allocated_minutes": float(allocations[participant_id]),
                 "priority_score": assessment["urgency_score"],
                 "priority_weight": assessment["priority_weight"],
@@ -1148,17 +1156,17 @@ def get_shared_allocation(
         session = connection.execute(
             text("""
                 SELECT
-                    s.SessionID,
-                    s.OwnerID,
-                    s.SessionStatus,
-                    s.FixedCostTotal,
-                    s.VariableCostTotal,
-                    a.StartTime,
-                    a.EndTime
-                FROM dbo.SharedWaterSessions s
-                INNER JOIN dbo.AvailabilitySlots a
-                    ON a.SlotID = s.SlotID
-                WHERE s.SessionID = :session_id
+                    s.sessionid,
+                    s.ownerid,
+                    s.sessionstatus,
+                    s.fixedcosttotal,
+                    s.variablecosttotal,
+                    a.starttime,
+                    a.endtime
+                FROM sharedwatersessions s
+                INNER JOIN availabilityslots a
+                    ON a.slotid = s.slotid
+                WHERE s.sessionid = :session_id
             """),
             {"session_id": session_id}
         ).mappings().first()
@@ -1169,15 +1177,15 @@ def get_shared_allocation(
                 detail="Shared session not found"
             )
 
-        is_owner = session["OwnerID"] == current_user["user_id"]
+        is_owner = session["ownerid"] == current_user["user_id"]
 
         participant_access = connection.execute(
             text("""
-                SELECT ParticipantID
-                FROM dbo.SharedWaterParticipants
-                WHERE SessionID = :session_id
-                  AND FarmerID = :farmer_id
-                  AND ParticipantStatus IN ('Allocated', 'Completed')
+                SELECT participantid
+                FROM sharedwaterparticipants
+                WHERE sessionid = :session_id
+                  AND farmerid = :farmer_id
+                  AND participantstatus IN ('Allocated', 'Completed')
             """),
             {
                 "session_id": session_id,
@@ -1194,33 +1202,33 @@ def get_shared_allocation(
         rows = connection.execute(
             text("""
                 SELECT
-                    p.ParticipantID,
-                    p.FarmerID,
-                    u.FullName AS FarmerName,
-                    p.RequestedMinutes,
-                    p.AllocatedMinutes,
-                    p.PriorityScore,
-                    p.PriorityWeight,
-                    p.TurnOrder,
-                    p.FixedCostShare,
-                    p.VariableCostShare,
-                    p.ParticipantStatus,
+                    p.participantid,
+                    p.farmerid,
+                    u.fullname AS farmername,
+                    p.requestedminutes,
+                    p.allocatedminutes,
+                    p.priorityscore,
+                    p.priorityweight,
+                    p.turnorder,
+                    p.fixedcostshare,
+                    p.variablecostshare,
+                    p.participantstatus,
                     (
-                        SELECT SUM(w.ActualMinutes)
-                        FROM dbo.WaterUsageRecords w
-                        WHERE w.ParticipantID = p.ParticipantID
-                    ) AS ActualMinutes,
+                        SELECT SUM(w.actualminutes)
+                        FROM waterusagerecords w
+                        WHERE w.participantid = p.participantid
+                    ) AS actualminutes,
                     (
-                        SELECT SUM(w.ActualWaterM3)
-                        FROM dbo.WaterUsageRecords w
-                        WHERE w.ParticipantID = p.ParticipantID
-                    ) AS ActualWaterM3
-                FROM dbo.SharedWaterParticipants p
-                INNER JOIN dbo.AppUsers u
-                    ON u.UserID = p.FarmerID
-                WHERE p.SessionID = :session_id
-                  AND p.ParticipantStatus IN ('Allocated', 'Completed')
-                ORDER BY p.TurnOrder, p.JoinedAt
+                        SELECT SUM(w.actualwaterm3)
+                        FROM waterusagerecords w
+                        WHERE w.participantid = p.participantid
+                    ) AS actualwaterm3
+                FROM sharedwaterparticipants p
+                INNER JOIN appusers u
+                    ON u.userid = p.farmerid
+                WHERE p.sessionid = :session_id
+                  AND p.participantstatus IN ('Allocated', 'Completed')
+                ORDER BY p.turnorder, p.joinedat
             """),
             {"session_id": session_id}
         ).mappings().all()
@@ -1229,7 +1237,7 @@ def get_shared_allocation(
 
         slot_minutes = Decimal(
             str(
-                (session["EndTime"] - session["StartTime"])
+                (session["endtime"] - session["starttime"])
                 .total_seconds() / 60
             )
         )
@@ -1238,24 +1246,24 @@ def get_shared_allocation(
         variable_cost_basis = (
             "actual_water_m3"
             if participants and all(
-                actual_water.get(int(p["ParticipantID"])) is not None
+                actual_water.get(int(p["participantid"])) is not None
                 for p in participants
             )
             else "allocated_minutes_fallback"
         )
 
         participant_reports = []
-        cursor = session["StartTime"]
+        cursor = session["starttime"]
         for participant in participants:
             start_time = cursor
-            allocated_minutes = Decimal(str(participant["AllocatedMinutes"] or 0))
+            allocated_minutes = Decimal(str(participant["allocatedminutes"] or 0))
             end_time = start_time + timedelta(seconds=float(allocated_minutes * 60))
             cursor = end_time
 
-            if is_owner or str(participant["FarmerID"]) == str(current_user["user_id"]):
+            if is_owner or str(participant["farmerid"]) == str(current_user["user_id"]):
                 assessment = get_farmer_water_urgency(
                     connection,
-                    participant["FarmerID"]
+                    participant["farmerid"]
                 )
                 participant_reports.append({
                     **participant,
@@ -1266,7 +1274,7 @@ def get_shared_allocation(
 
     allocated = sum(
         (
-            Decimal(str(p["AllocatedMinutes"] or 0))
+            Decimal(str(p["allocatedminutes"] or 0))
             for p in participants
         ),
         Decimal("0")
@@ -1274,12 +1282,12 @@ def get_shared_allocation(
 
     return {
         "session_id": session_id,
-        "session_status": session["SessionStatus"],
+        "session_status": session["sessionstatus"],
         "available_slot_minutes": float(slot_minutes),
         "total_allocated_minutes": float(allocated),
         "unused_minutes": float(slot_minutes - allocated),
-        "fixed_cost_total": float(session["FixedCostTotal"]),
-        "variable_cost_total": float(session["VariableCostTotal"]),
+        "fixed_cost_total": float(session["fixedcosttotal"]),
+        "variable_cost_total": float(session["variablecosttotal"]),
         "cost_method": {
             "fixed_cost": "Allocated-minute proportional",
             "variable_cost": variable_cost_basis,
@@ -1305,17 +1313,18 @@ def record_actual_water_usage(
         participant = connection.execute(
             text("""
                 SELECT
-                    p.ParticipantID,
-                    p.SessionID,
-                    p.FarmerID,
-                    p.AllocatedMinutes,
-                    p.ParticipantStatus,
-                    s.OwnerID,
-                    s.SessionStatus
-                FROM dbo.SharedWaterParticipants p WITH (UPDLOCK, HOLDLOCK)
-                INNER JOIN dbo.SharedWaterSessions s WITH (UPDLOCK, HOLDLOCK)
-                    ON s.SessionID = p.SessionID
-                WHERE p.ParticipantID = :participant_id
+                    p.participantid,
+                    p.sessionid,
+                    p.farmerid,
+                    p.allocatedminutes,
+                    p.participantstatus,
+                    s.ownerid,
+                    s.sessionstatus
+                FROM sharedwaterparticipants p
+                INNER JOIN sharedwatersessions s
+                    ON s.sessionid = p.sessionid
+                WHERE p.participantid = :participant_id
+                FOR UPDATE OF p, s
             """),
             {"participant_id": participant_id}
         ).mappings().first()
@@ -1326,25 +1335,25 @@ def record_actual_water_usage(
                 detail="Participant not found"
             )
 
-        if participant["FarmerID"] != current_user["user_id"]:
+        if participant["farmerid"] != current_user["user_id"]:
             raise HTTPException(
                 status_code=403,
                 detail="You can only report usage for your own turn"
             )
 
-        if participant["SessionStatus"] not in ("Allocated", "InProgress"):
+        if participant["sessionstatus"] not in ("Allocated", "InProgress"):
             raise HTTPException(
                 status_code=409,
                 detail="Usage can only be reported for an active allocated session"
             )
 
-        if participant["ParticipantStatus"] != "Allocated":
+        if participant["participantstatus"] != "Allocated":
             raise HTTPException(
                 status_code=409,
                 detail="This turn is not available for a new usage report"
             )
 
-        allocated_minutes = participant["AllocatedMinutes"]
+        allocated_minutes = participant["allocatedminutes"]
         if allocated_minutes is None or Decimal(str(allocated_minutes)) <= 0:
             raise HTTPException(
                 status_code=400,
@@ -1353,10 +1362,12 @@ def record_actual_water_usage(
 
         existing_report = connection.execute(
             text("""
-                SELECT TOP 1 UsageID
-                FROM dbo.WaterUsageRecords WITH (UPDLOCK, HOLDLOCK)
-                WHERE ParticipantID = :participant_id
-                ORDER BY UsageID
+                SELECT usageid
+                FROM waterusagerecords
+                WHERE participantid = :participant_id
+                ORDER BY usageid
+                LIMIT 1
+                FOR UPDATE
             """),
             {"participant_id": participant_id}
         ).first()
@@ -1373,15 +1384,14 @@ def record_actual_water_usage(
         )
         usage_id = connection.execute(
             text("""
-                INSERT INTO dbo.WaterUsageRecords
+                INSERT INTO waterusagerecords
                 (
-                    ParticipantID,
-                    ActualMinutes,
-                    ActualWaterM3,
-                    UsageDate,
-                    Notes
+                    participantid,
+                    actualminutes,
+                    actualwaterm3,
+                    usagedate,
+                    notes
                 )
-                OUTPUT INSERTED.UsageID
                 VALUES
                 (
                     :participant_id,
@@ -1390,6 +1400,7 @@ def record_actual_water_usage(
                     :usage_date,
                     :notes
                 )
+                RETURNING usageid
             """),
             {
                 "participant_id": participant_id,
@@ -1429,7 +1440,7 @@ def _finalize_shared_session_if_confirmed(connection, session_id, owner_id):
             detail="Shared session not found"
         )
 
-    if session["SessionStatus"] not in ("Allocated", "InProgress"):
+    if session["sessionstatus"] not in ("Allocated", "InProgress"):
         raise HTTPException(
             status_code=409,
             detail="Only an active allocated session can be completed"
@@ -1438,25 +1449,25 @@ def _finalize_shared_session_if_confirmed(connection, session_id, owner_id):
     participants = connection.execute(
         text("""
             SELECT
-                p.ParticipantID,
-                p.SessionID,
-                p.FarmerID,
-                p.RequestedMinutes,
-                p.AllocatedMinutes,
-                p.PriorityScore,
-                p.PriorityWeight,
-                p.TurnOrder,
-                p.FixedCostShare,
-                p.VariableCostShare,
-                p.ParticipantStatus,
-                p.JoinedAt,
-                u.FullName AS FarmerName
-            FROM dbo.SharedWaterParticipants p
-            INNER JOIN dbo.AppUsers u
-                ON u.UserID = p.FarmerID
-            WHERE p.SessionID = :session_id
-              AND p.ParticipantStatus IN ('Joined', 'Allocated', 'Completed')
-            ORDER BY p.TurnOrder, p.JoinedAt, p.ParticipantID
+                p.participantid,
+                p.sessionid,
+                p.farmerid,
+                p.requestedminutes,
+                p.allocatedminutes,
+                p.priorityscore,
+                p.priorityweight,
+                p.turnorder,
+                p.fixedcostshare,
+                p.variablecostshare,
+                p.participantstatus,
+                p.joinedat,
+                u.fullname AS farmername
+            FROM sharedwaterparticipants p
+            INNER JOIN appusers u
+                ON u.userid = p.farmerid
+            WHERE p.sessionid = :session_id
+              AND p.participantstatus IN ('Joined', 'Allocated', 'Completed')
+            ORDER BY p.turnorder, p.joinedat, p.participantid
         """),
         {"session_id": session_id}
     ).mappings().all()
@@ -1468,32 +1479,32 @@ def _finalize_shared_session_if_confirmed(connection, session_id, owner_id):
             detail="No allocated participants found"
         )
 
-    if any(p["ParticipantStatus"] != "Completed" for p in participants):
+    if any(p["participantstatus"] != "Completed" for p in participants):
         return None
 
     actual_water = _get_actual_water_totals(connection, session_id)
     actual_minutes = _get_actual_minute_totals(connection, session_id)
     cost_results, variable_basis = calculate_cost_shares(
         participants,
-        session["FixedCostTotal"],
-        session["VariableCostTotal"],
+        session["fixedcosttotal"],
+        session["variablecosttotal"],
         actual_water,
         actual_minutes,
-        session["HourlyRate"],
+        session["hourlyrate"],
     )
 
     for participant in participants:
-        participant_id = participant["ParticipantID"]
+        participant_id = participant["participantid"]
         cost = cost_results[participant_id]
         connection.execute(
             text("""
-                UPDATE dbo.SharedWaterParticipants
+                UPDATE sharedwaterparticipants
                 SET
-                    FixedCostShare = :fixed_cost,
-                    VariableCostShare = :variable_cost
-                WHERE ParticipantID = :participant_id
-                  AND SessionID = :session_id
-                  AND ParticipantStatus = 'Completed'
+                    fixedcostshare = :fixed_cost,
+                    variablecostshare = :variable_cost
+                WHERE participantid = :participant_id
+                  AND sessionid = :session_id
+                  AND participantstatus = 'Completed'
             """),
             {
                 "fixed_cost": cost["fixed_cost_share"],
@@ -1505,14 +1516,14 @@ def _finalize_shared_session_if_confirmed(connection, session_id, owner_id):
 
     connection.execute(
         text("""
-            UPDATE dbo.SharedWaterSessions
+            UPDATE sharedwatersessions
             SET
-                SessionStatus = 'Completed',
-                CompletedAt = SYSUTCDATETIME(),
-                UpdatedAt = SYSUTCDATETIME()
-            WHERE SessionID = :session_id
-              AND OwnerID = :owner_id
-              AND SessionStatus IN ('Allocated', 'InProgress')
+                sessionstatus = 'Completed',
+                completedat = NOW(),
+                updatedat = NOW()
+            WHERE sessionid = :session_id
+              AND ownerid = :owner_id
+              AND sessionstatus IN ('Allocated', 'InProgress')
         """),
         {
             "session_id": session_id,
@@ -1527,15 +1538,15 @@ def _finalize_shared_session_if_confirmed(connection, session_id, owner_id):
         "final_variable_cost_basis": variable_basis,
         "final_participant_costs": [
             {
-                "participant_id": participant["ParticipantID"],
+                "participant_id": participant["participantid"],
                 "fixed_cost_share": float(
-                    cost_results[participant["ParticipantID"]]["fixed_cost_share"]
+                    cost_results[participant["participantid"]]["fixed_cost_share"]
                 ),
                 "variable_cost_share": float(
-                    cost_results[participant["ParticipantID"]]["variable_cost_share"]
+                    cost_results[participant["participantid"]]["variable_cost_share"]
                 ),
                 "total_cost_share": float(
-                    cost_results[participant["ParticipantID"]]["total_cost_share"]
+                    cost_results[participant["participantid"]]["total_cost_share"]
                 ),
             }
             for participant in participants
@@ -1554,15 +1565,16 @@ def confirm_actual_water_usage(
         participant = connection.execute(
             text("""
                 SELECT
-                    p.ParticipantID,
-                    p.SessionID,
-                    p.ParticipantStatus,
-                    s.OwnerID,
-                    s.SessionStatus
-                FROM dbo.SharedWaterParticipants p WITH (UPDLOCK, HOLDLOCK)
-                INNER JOIN dbo.SharedWaterSessions s WITH (UPDLOCK, HOLDLOCK)
-                    ON s.SessionID = p.SessionID
-                WHERE p.ParticipantID = :participant_id
+                    p.participantid,
+                    p.sessionid,
+                    p.participantstatus,
+                    s.ownerid,
+                    s.sessionstatus
+                FROM sharedwaterparticipants p
+                INNER JOIN sharedwatersessions s
+                    ON s.sessionid = p.sessionid
+                WHERE p.participantid = :participant_id
+                FOR UPDATE OF p, s
             """),
             {"participant_id": participant_id}
         ).mappings().first()
@@ -1573,19 +1585,19 @@ def confirm_actual_water_usage(
                 detail="Participant not found"
             )
 
-        if participant["OwnerID"] != current_user["user_id"]:
+        if participant["ownerid"] != current_user["user_id"]:
             raise HTTPException(
                 status_code=403,
                 detail="You do not own this shared session"
             )
 
-        if participant["SessionStatus"] not in ("Allocated", "InProgress"):
+        if participant["sessionstatus"] not in ("Allocated", "InProgress"):
             raise HTTPException(
                 status_code=409,
                 detail="Usage can only be confirmed for an active allocated session"
             )
 
-        if participant["ParticipantStatus"] != "Allocated":
+        if participant["participantstatus"] != "Allocated":
             raise HTTPException(
                 status_code=409,
                 detail="This turn is already confirmed or is not allocated"
@@ -1594,17 +1606,17 @@ def confirm_actual_water_usage(
         report = connection.execute(
             text("""
                 SELECT
-                    COUNT(*) AS ReportCount,
-                    SUM(ActualMinutes) AS ActualMinutes,
-                    SUM(ActualWaterM3) AS ActualWaterM3,
-                    MAX(UsageDate) AS UsageDate
-                FROM dbo.WaterUsageRecords
-                WHERE ParticipantID = :participant_id
+                    COUNT(*) AS reportcount,
+                    SUM(actualminutes) AS actualminutes,
+                    SUM(actualwaterm3) AS actualwaterm3,
+                    MAX(usagedate) AS usagedate
+                FROM waterusagerecords
+                WHERE participantid = :participant_id
             """),
             {"participant_id": participant_id}
         ).mappings().one()
 
-        if report["ReportCount"] == 0:
+        if report["reportcount"] == 0:
             raise HTTPException(
                 status_code=409,
                 detail="The farmer has not submitted a usage report for this turn"
@@ -1612,21 +1624,21 @@ def confirm_actual_water_usage(
 
         connection.execute(
             text("""
-                UPDATE dbo.SharedWaterParticipants
-                SET ParticipantStatus = 'Completed'
-                WHERE ParticipantID = :participant_id
-                  AND SessionID = :session_id
-                  AND ParticipantStatus = 'Allocated'
+                UPDATE sharedwaterparticipants
+                SET participantstatus = 'Completed'
+                WHERE participantid = :participant_id
+                  AND sessionid = :session_id
+                  AND participantstatus = 'Allocated'
             """),
             {
                 "participant_id": participant_id,
-                "session_id": participant["SessionID"],
+                "session_id": participant["sessionid"],
             }
         )
 
         finalization = _finalize_shared_session_if_confirmed(
             connection,
-            participant["SessionID"],
+            participant["sessionid"],
             current_user["user_id"]
         )
 
@@ -1634,13 +1646,13 @@ def confirm_actual_water_usage(
         "message": "Usage report confirmed successfully",
         "participant_id": participant_id,
         "participant_status": "Completed",
-        "actual_minutes": report["ActualMinutes"],
-        "actual_water_m3": report["ActualWaterM3"],
-        "usage_date": report["UsageDate"],
+        "actual_minutes": report["actualminutes"],
+        "actual_water_m3": report["actualwaterm3"],
+        "usage_date": report["usagedate"],
         "session_status": (
             finalization["session_status"]
             if finalization
-            else participant["SessionStatus"]
+            else participant["sessionstatus"]
         ),
         "session_completed": finalization is not None,
     }
@@ -1686,24 +1698,24 @@ def get_shared_cost_reports(
 
     user_id = current_user["user_id"]
     access_filter = (
-        "s.OwnerID = :user_id"
+        "s.ownerid = :user_id"
         if role == "Owner"
-        else "p.FarmerID = :user_id"
+        else "p.farmerid = :user_id"
     )
     report_access_filter = (
-        "participant.OwnerID = :user_id"
+        "participant.ownerid = :user_id"
         if role == "Owner"
-        else "participant.FarmerID = :user_id"
+        else "participant.farmerid = :user_id"
     )
 
     with engine.begin() as connection:
         completed_sessions = connection.execute(
             text(f"""
-                SELECT DISTINCT s.SessionID
-                FROM dbo.SharedWaterSessions s
-                INNER JOIN dbo.SharedWaterParticipants p
-                    ON p.SessionID = s.SessionID
-                WHERE LOWER(LTRIM(RTRIM(s.SessionStatus))) = 'completed'
+                SELECT DISTINCT s.sessionid
+                FROM sharedwatersessions s
+                INNER JOIN sharedwaterparticipants p
+                    ON p.sessionid = s.sessionid
+                WHERE LOWER(TRIM(s.sessionstatus)) = 'completed'
                   AND {access_filter}
             """),
             {"user_id": user_id}
@@ -1714,76 +1726,76 @@ def get_shared_cost_reports(
 
         rows = connection.execute(
             text(f"""
-                WITH UsageTotals AS (
+                WITH usagetotals AS (
                     SELECT
-                        ParticipantID,
-                        SUM(ActualMinutes) AS ActualMinutes,
-                        SUM(ActualWaterM3) AS ActualWaterM3
-                    FROM dbo.WaterUsageRecords
-                    GROUP BY ParticipantID
+                        participantid,
+                        SUM(actualminutes) AS actualminutes,
+                        SUM(actualwaterm3) AS actualwaterm3
+                    FROM waterusagerecords
+                    GROUP BY participantid
                 ),
-                CompletedParticipants AS (
+                completedparticipants AS (
                     SELECT
-                        s.SessionID,
-                        s.OwnerID,
-                        s.SessionTitle,
-                        s.FixedCostTotal,
-                        s.VariableCostTotal,
-                        s.CompletedAt,
-                        t.Title AS TubewellTitle,
-                        t.HourlyRate,
-                        p.ParticipantID,
-                        p.FarmerID,
-                        farmer.FullName AS FarmerName,
-                        p.AllocatedMinutes,
-                        p.FixedCostShare,
-                        p.VariableCostShare,
-                        p.ParticipantStatus,
-                        usage.ActualMinutes,
-                        usage.ActualWaterM3
-                    FROM dbo.SharedWaterSessions s
-                    INNER JOIN dbo.AvailabilitySlots a
-                        ON a.SlotID = s.SlotID
-                    INNER JOIN dbo.Tubewells t
-                        ON t.TubewellID = a.TubewellID
-                    INNER JOIN dbo.SharedWaterParticipants p
-                        ON p.SessionID = s.SessionID
-                    INNER JOIN dbo.AppUsers farmer
-                        ON farmer.UserID = p.FarmerID
-                    LEFT JOIN UsageTotals usage
-                        ON usage.ParticipantID = p.ParticipantID
-                    WHERE LOWER(LTRIM(RTRIM(s.SessionStatus))) = 'completed'
-                      AND LOWER(LTRIM(RTRIM(p.ParticipantStatus))) = 'completed'
+                        s.sessionid,
+                        s.ownerid,
+                        s.sessiontitle,
+                        s.fixedcosttotal,
+                        s.variablecosttotal,
+                        s.completedat,
+                        t.title AS tubewelltitle,
+                        t.hourlyrate,
+                        p.participantid,
+                        p.farmerid,
+                        farmer.fullname AS farmername,
+                        p.allocatedminutes,
+                        p.fixedcostshare,
+                        p.variablecostshare,
+                        p.participantstatus,
+                        usage.actualminutes,
+                        usage.actualwaterm3
+                    FROM sharedwatersessions s
+                    INNER JOIN availabilityslots a
+                        ON a.slotid = s.slotid
+                    INNER JOIN tubewells t
+                        ON t.tubewellid = a.tubewellid
+                    INNER JOIN sharedwaterparticipants p
+                        ON p.sessionid = s.sessionid
+                    INNER JOIN appusers farmer
+                        ON farmer.userid = p.farmerid
+                    LEFT JOIN usagetotals usage
+                        ON usage.participantid = p.participantid
+                    WHERE LOWER(TRIM(s.sessionstatus)) = 'completed'
+                      AND LOWER(TRIM(p.participantstatus)) = 'completed'
                 )
                 SELECT
                     participant.*,
                     (
                         SELECT COUNT(*)
-                        FROM CompletedParticipants member
-                        WHERE member.SessionID = participant.SessionID
-                    ) AS SessionParticipantCount,
+                        FROM completedparticipants member
+                        WHERE member.sessionid = participant.sessionid
+                    ) AS sessionparticipantcount,
                     (
                         SELECT COUNT(*)
-                        FROM CompletedParticipants member
-                        WHERE member.SessionID = participant.SessionID
-                          AND member.ActualWaterM3 IS NOT NULL
-                    ) AS ParticipantsWithWater
-                FROM CompletedParticipants participant
+                        FROM completedparticipants member
+                        WHERE member.sessionid = participant.sessionid
+                          AND member.actualwaterm3 IS NOT NULL
+                    ) AS participantswithwater
+                FROM completedparticipants participant
                 WHERE {report_access_filter}
-                ORDER BY participant.CompletedAt DESC,
-                         participant.SessionID DESC,
-                         participant.ParticipantID
+                ORDER BY participant.completedat DESC,
+                         participant.sessionid DESC,
+                         participant.participantid
             """),
             {"user_id": user_id}
         ).mappings().all()
 
     reports_by_session = {}
     for row in rows:
-        session_id = int(row["SessionID"])
+        session_id = int(row["sessionid"])
         report = reports_by_session.get(session_id)
         if report is None:
-            fixed_total = Decimal(str(row["FixedCostTotal"]))
-            variable_total = Decimal(str(row["VariableCostTotal"]))
+            fixed_total = Decimal(str(row["fixedcosttotal"]))
+            variable_total = Decimal(str(row["variablecosttotal"]))
             if fixed_total > 0 and variable_total > 0:
                 pricing_type = "Fixed + Variable"
             elif fixed_total > 0:
@@ -1794,42 +1806,42 @@ def get_shared_cost_reports(
                 pricing_type = "No charge"
 
             use_water = (
-                row["SessionParticipantCount"] > 0
-                and row["ParticipantsWithWater"] == row["SessionParticipantCount"]
+                row["sessionparticipantcount"] > 0
+                and row["participantswithwater"] == row["sessionparticipantcount"]
             )
             report = {
                 "id": f"FC-{session_id}",
                 "session_id": session_id,
-                "session_title": row["SessionTitle"],
-                "tubewell_name": row["TubewellTitle"],
-                "date": row["CompletedAt"],
+                "session_title": row["sessiontitle"],
+                "tubewell_name": row["tubewelltitle"],
+                "date": row["completedat"],
                 "is_individual": role == "Farmer",
                 "pricing_type": pricing_type,
                 "status": "Completed",
                 "payment_status": None,
-                "hourly_rate": float(row["HourlyRate"]),
+                "hourly_rate": float(row["hourlyrate"]),
                 "fixed_cost_total": float(fixed_total),
                 "variable_cost_total": float(variable_total),
                 "session_base_cost": float(fixed_total + variable_total),
-                "participant_count": int(row["SessionParticipantCount"]),
+                "participant_count": int(row["sessionparticipantcount"]),
                 "variable_cost_basis": (
                     "actual_water_m3"
                     if use_water
                     else "allocated_minutes_fallback"
                 ),
-                "generated_at": row["CompletedAt"],
+                "generated_at": row["completedat"],
                 "lines": [],
             }
             reports_by_session[session_id] = report
 
-        allocated_minutes = Decimal(str(row["AllocatedMinutes"] or 0))
+        allocated_minutes = Decimal(str(row["allocatedminutes"] or 0))
         actual_minutes = (
-            Decimal(str(row["ActualMinutes"]))
-            if row["ActualMinutes"] is not None
+            Decimal(str(row["actualminutes"]))
+            if row["actualminutes"] is not None
             else None
         )
-        fixed_share = Decimal(str(row["FixedCostShare"] or 0))
-        variable_share = Decimal(str(row["VariableCostShare"] or 0))
+        fixed_share = Decimal(str(row["fixedcostshare"] or 0))
+        variable_share = Decimal(str(row["variablecostshare"] or 0))
         payable = fixed_share + variable_share
         if actual_minutes is None:
             overtime_minutes = None
@@ -1840,15 +1852,15 @@ def get_shared_cost_reports(
             overtime_minutes, overtime_cost = calculate_overtime_cost(
                 allocated_minutes,
                 actual_minutes,
-                row["HourlyRate"],
+                row["hourlyrate"],
             )
             base_fixed_share = fixed_share - overtime_cost
             base_cost = base_fixed_share + variable_share
 
         report["lines"].append({
-            "participant_id": int(row["ParticipantID"]),
-            "farmer_id": int(row["FarmerID"]),
-            "name": row["FarmerName"],
+            "participant_id": int(row["participantid"]),
+            "farmer_id": int(row["farmerid"]),
+            "name": row["farmername"],
             "allocated_minutes": float(allocated_minutes),
             "actual_minutes": (
                 float(actual_minutes) if actual_minutes is not None else None
@@ -1857,11 +1869,11 @@ def get_shared_cost_reports(
                 float(overtime_minutes) if overtime_minutes is not None else None
             ),
             "actual_water_m3": (
-                float(row["ActualWaterM3"])
-                if row["ActualWaterM3"] is not None
+                float(row["actualwaterm3"])
+                if row["actualwaterm3"] is not None
                 else None
             ),
-            "hourly_rate": float(row["HourlyRate"]),
+            "hourly_rate": float(row["hourlyrate"]),
             "base_cost": float(base_cost) if base_cost is not None else None,
             "fixed_cost": (
                 float(base_fixed_share) if base_fixed_share is not None else None

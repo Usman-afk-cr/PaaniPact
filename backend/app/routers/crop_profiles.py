@@ -1,6 +1,5 @@
 ﻿import json
 import shutil
-from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
@@ -117,22 +116,22 @@ def get_owned_profile(profile_id, farmer_id):
         row = connection.execute(
             text("""
                 SELECT
-                    CropProfileID,
-                    FarmerID,
-                    CropName,
-                    SoilProfile,
-                    FieldAreaHa,
-                    Latitude,
-                    Longitude,
-                    LocationLabel,
-                    SowingDate,
-                    SimulationStartDate,
-                    SimulationEndDate
-                FROM dbo.FarmerCropProfiles
+                    cropprofileid,
+                    farmerid,
+                    cropname,
+                    soilprofile,
+                    fieldareaha,
+                    latitude,
+                    longitude,
+                    locationlabel,
+                    sowingdate,
+                    simulationstartdate,
+                    simulationenddate
+                FROM farmercropprofiles
                 WHERE
-                    CropProfileID = :profile_id
-                    AND FarmerID = :farmer_id
-                    AND IsActive = 1
+                    cropprofileid = :profile_id
+                    AND farmerid = :farmer_id
+                    AND isactive = TRUE
             """),
             {
                 "profile_id": profile_id,
@@ -154,25 +153,25 @@ def update_simulation_status(
     with engine.begin() as connection:
         connection.execute(
             text("""
-                UPDATE dbo.CropSimulationRecords
+                UPDATE cropsimulationrecords
                 SET
-                    SimulationStatus = :status,
-                    SeasonalMetricsJson = COALESCE(
-                        :seasonal_json, SeasonalMetricsJson
+                    simulationstatus = :status,
+                    seasonalmetricsjson = COALESCE(
+                        :seasonal_json, seasonalmetricsjson
                     ),
-                    DailyIndicatorsJson = COALESCE(
-                        :daily_json, DailyIndicatorsJson
+                    dailyindicatorsjson = COALESCE(
+                        :daily_json, dailyindicatorsjson
                     ),
-                    ModelMetadataJson = COALESCE(
-                        :metadata_json, ModelMetadataJson
+                    modelmetadatajson = COALESCE(
+                        :metadata_json, modelmetadatajson
                     ),
-                    ErrorMessage = :error_message,
-                    CompletedAt = CASE
+                    errormessage = :error_message,
+                    completedat = CASE
                         WHEN :status IN ('Completed', 'Failed')
-                        THEN SYSUTCDATETIME()
-                        ELSE CompletedAt
+                        THEN NOW()
+                        ELSE completedat
                     END
-                WHERE SimulationID = :simulation_id
+                WHERE simulationid = :simulation_id
             """),
             {
                 "simulation_id": simulation_id,
@@ -199,20 +198,19 @@ def create_crop_profile(
     with engine.begin() as connection:
         profile_id = connection.execute(
             text("""
-                INSERT INTO dbo.FarmerCropProfiles
+                INSERT INTO farmercropprofiles
                 (
-                    FarmerID,
-                    CropName,
-                    SoilProfile,
-                    FieldAreaHa,
-                    Latitude,
-                    Longitude,
-                    LocationLabel,
-                    SowingDate,
-                    SimulationStartDate,
-                    SimulationEndDate
+                    farmerid,
+                    cropname,
+                    soilprofile,
+                    fieldareaha,
+                    latitude,
+                    longitude,
+                    locationlabel,
+                    sowingdate,
+                    simulationstartdate,
+                    simulationenddate
                 )
-                OUTPUT INSERTED.CropProfileID
                 VALUES
                 (
                     :farmer_id,
@@ -226,6 +224,7 @@ def create_crop_profile(
                     :simulation_start,
                     :simulation_end
                 )
+                RETURNING cropprofileid
             """),
             {
                 "farmer_id": user["user_id"],
@@ -259,21 +258,21 @@ def get_my_crop_profiles(user=Depends(get_current_user)):
         rows = connection.execute(
             text("""
                 SELECT
-                    CropProfileID,
-                    CropName,
-                    SoilProfile,
-                    FieldAreaHa,
-                    Latitude,
-                    Longitude,
-                    LocationLabel,
-                    SowingDate,
-                    SimulationStartDate,
-                    SimulationEndDate,
-                    CreatedAt,
-                    UpdatedAt
-                FROM dbo.FarmerCropProfiles
-                WHERE FarmerID = :farmer_id AND IsActive = 1
-                ORDER BY CreatedAt DESC
+                    cropprofileid,
+                    cropname,
+                    soilprofile,
+                    fieldareaha,
+                    latitude,
+                    longitude,
+                    locationlabel,
+                    sowingdate,
+                    simulationstartdate,
+                    simulationenddate,
+                    createdat,
+                    updatedat
+                FROM farmercropprofiles
+                WHERE farmerid = :farmer_id AND isactive = TRUE
+                ORDER BY createdat DESC
             """),
             {"farmer_id": user["user_id"]}
         ).mappings().all()
@@ -308,14 +307,14 @@ async def simulate_farmer_crop_profile(
 
     # Construct the existing AquaCrop request from saved profile.
     simulation_request = AquaCropSimulationRequest(
-        crop=profile["CropName"],
-        soil_profile=profile["SoilProfile"],
-        latitude=float(profile["Latitude"]),
-        longitude=float(profile["Longitude"]),
-        location_label=profile["LocationLabel"],
-        sowing_date=profile["SowingDate"],
-        simulation_start_date=profile["SimulationStartDate"],
-        simulation_end_date=profile["SimulationEndDate"],
+        crop=profile["cropname"],
+        soil_profile=profile["soilprofile"],
+        latitude=float(profile["latitude"]),
+        longitude=float(profile["longitude"]),
+        location_label=profile["locationlabel"],
+        sowing_date=profile["sowingdate"],
+        simulation_start_date=profile["simulationstartdate"],
+        simulation_end_date=profile["simulationenddate"],
     )
 
     project_data = None
@@ -335,21 +334,20 @@ async def simulate_farmer_crop_profile(
         with engine.begin() as connection:
             simulation_id = connection.execute(
                 text("""
-                    INSERT INTO dbo.CropSimulationRecords
+                    INSERT INTO cropsimulationrecords
                     (
-                        CropProfileID,
-                        FarmerID,
-                        ProjectID,
-                        SimulationStatus,
-                        CropName,
-                        SoilProfile,
-                        FieldAreaHa,
-                        SimulationStartDate,
-                        SowingDate,
-                        SimulationEndDate,
-                        WeatherSource
+                        cropprofileid,
+                        farmerid,
+                        projectid,
+                        simulationstatus,
+                        cropname,
+                        soilprofile,
+                        fieldareaha,
+                        simulationstartdate,
+                        sowingdate,
+                        simulationenddate,
+                        weathersource
                     )
-                    OUTPUT INSERTED.SimulationID
                     VALUES
                     (
                         :profile_id,
@@ -364,17 +362,18 @@ async def simulate_farmer_crop_profile(
                         :simulation_end,
                         :weather_source
                     )
+                    RETURNING simulationid
                 """),
                 {
                     "profile_id": profile_id,
                     "farmer_id": user["user_id"],
                     "project_id": project_id,
-                    "crop_name": profile["CropName"],
-                    "soil_profile": profile["SoilProfile"],
-                    "field_area": profile["FieldAreaHa"],
-                    "simulation_start": profile["SimulationStartDate"],
-                    "sowing_date": profile["SowingDate"],
-                    "simulation_end": profile["SimulationEndDate"],
+                    "crop_name": profile["cropname"],
+                    "soil_profile": profile["soilprofile"],
+                    "field_area": profile["fieldareaha"],
+                    "simulation_start": profile["simulationstartdate"],
+                    "sowing_date": profile["sowingdate"],
+                    "simulation_end": profile["simulationenddate"],
                     "weather_source": project_data["metadata"]["weather"]["source"],
                 }
             ).scalar_one()
@@ -400,7 +399,7 @@ async def simulate_farmer_crop_profile(
 
         field_metrics = calculate_field_metrics(
             seasonal_metrics,
-            profile["FieldAreaHa"]
+            profile["fieldareaha"]
         )
 
         # Keep the full daily records, including raw AquaCrop columns.
@@ -417,14 +416,14 @@ async def simulate_farmer_crop_profile(
             "engine_status": engine_result["status"],
             "project_id": project_id,
             "crop_profile_id": profile_id,
-            "crop": profile["CropName"],
-            "soil_profile": profile["SoilProfile"],
-            "field_area_ha": float(profile["FieldAreaHa"]),
+            "crop": profile["cropname"],
+            "soil_profile": profile["soilprofile"],
+            "field_area_ha": float(profile["fieldareaha"]),
             "weather": project_data["metadata"]["weather"],
             "simulation": {
-                "start_date": profile["SimulationStartDate"].isoformat(),
-                "sowing_date": profile["SowingDate"].isoformat(),
-                "end_date": profile["SimulationEndDate"].isoformat(),
+                "start_date": profile["simulationstartdate"].isoformat(),
+                "sowing_date": profile["sowingdate"].isoformat(),
+                "end_date": profile["simulationenddate"].isoformat(),
             },
             "field_metrics": field_metrics,
             "output_files": engine_result["output_files"],
@@ -539,25 +538,25 @@ def get_profile_simulation_history(
         rows = connection.execute(
             text("""
                 SELECT
-                    SimulationID,
-                    CropProfileID,
-                    ProjectID,
-                    SimulationStatus,
-                    CropName,
-                    SoilProfile,
-                    FieldAreaHa,
-                    SimulationStartDate,
-                    SowingDate,
-                    SimulationEndDate,
-                    WeatherSource,
-                    ErrorMessage,
-                    CreatedAt,
-                    CompletedAt
-                FROM dbo.CropSimulationRecords
+                    simulationid,
+                    cropprofileid,
+                    projectid,
+                    simulationstatus,
+                    cropname,
+                    soilprofile,
+                    fieldareaha,
+                    simulationstartdate,
+                    sowingdate,
+                    simulationenddate,
+                    weathersource,
+                    errormessage,
+                    createdat,
+                    completedat
+                FROM cropsimulationrecords
                 WHERE
-                    CropProfileID = :profile_id
-                    AND FarmerID = :farmer_id
-                ORDER BY CreatedAt DESC
+                    cropprofileid = :profile_id
+                    AND farmerid = :farmer_id
+                ORDER BY createdat DESC
             """),
             {
                 "profile_id": profile_id,
@@ -587,27 +586,27 @@ def get_simulation_details(
         row = connection.execute(
             text("""
                 SELECT
-                    SimulationID,
-                    CropProfileID,
-                    ProjectID,
-                    SimulationStatus,
-                    CropName,
-                    SoilProfile,
-                    FieldAreaHa,
-                    SimulationStartDate,
-                    SowingDate,
-                    SimulationEndDate,
-                    WeatherSource,
-                    SeasonalMetricsJson,
-                    DailyIndicatorsJson,
-                    ModelMetadataJson,
-                    ErrorMessage,
-                    CreatedAt,
-                    CompletedAt
-                FROM dbo.CropSimulationRecords
+                    simulationid,
+                    cropprofileid,
+                    projectid,
+                    simulationstatus,
+                    cropname,
+                    soilprofile,
+                    fieldareaha,
+                    simulationstartdate,
+                    sowingdate,
+                    simulationenddate,
+                    weathersource,
+                    seasonalmetricsjson,
+                    dailyindicatorsjson,
+                    modelmetadatajson,
+                    errormessage,
+                    createdat,
+                    completedat
+                FROM cropsimulationrecords
                 WHERE
-                    SimulationID = :simulation_id
-                    AND FarmerID = :farmer_id
+                    simulationid = :simulation_id
+                    AND farmerid = :farmer_id
             """),
             {
                 "simulation_id": simulation_id,
@@ -624,9 +623,9 @@ def get_simulation_details(
     result = dict(row)
 
     for column, output_key in (
-        ("SeasonalMetricsJson", "seasonal_results"),
-        ("DailyIndicatorsJson", "daily_results"),
-        ("ModelMetadataJson", "model_metadata"),
+        ("seasonalmetricsjson", "seasonal_results"),
+        ("dailyindicatorsjson", "daily_results"),
+        ("modelmetadatajson", "model_metadata"),
     ):
         raw_json = result.pop(column)
 
@@ -681,22 +680,22 @@ def update_crop_profile(
     with engine.begin() as connection:
         result = connection.execute(
             text("""
-                UPDATE dbo.FarmerCropProfiles
+                UPDATE farmercropprofiles
                 SET
-                    CropName = :crop_name,
-                    SoilProfile = :soil_profile,
-                    FieldAreaHa = :field_area,
-                    Latitude = :latitude,
-                    Longitude = :longitude,
-                    LocationLabel = :location_label,
-                    SowingDate = :sowing_date,
-                    SimulationStartDate = :simulation_start,
-                    SimulationEndDate = :simulation_end,
-                    UpdatedAt = SYSUTCDATETIME()
+                    cropname = :crop_name,
+                    soilprofile = :soil_profile,
+                    fieldareaha = :field_area,
+                    latitude = :latitude,
+                    longitude = :longitude,
+                    locationlabel = :location_label,
+                    sowingdate = :sowing_date,
+                    simulationstartdate = :simulation_start,
+                    simulationenddate = :simulation_end,
+                    updatedat = NOW()
                 WHERE
-                    CropProfileID = :profile_id
-                    AND FarmerID = :farmer_id
-                    AND IsActive = 1
+                    cropprofileid = :profile_id
+                    AND farmerid = :farmer_id
+                    AND isactive = TRUE
             """),
             {
                 "crop_name": data.crop_name,
@@ -739,14 +738,14 @@ def deactivate_crop_profile(
     with engine.begin() as connection:
         result = connection.execute(
             text("""
-                UPDATE dbo.FarmerCropProfiles
+                UPDATE farmercropprofiles
                 SET
-                    IsActive = 0,
-                    UpdatedAt = SYSUTCDATETIME()
+                    isactive = FALSE,
+                    updatedat = NOW()
                 WHERE
-                    CropProfileID = :profile_id
-                    AND FarmerID = :farmer_id
-                    AND IsActive = 1
+                    cropprofileid = :profile_id
+                    AND farmerid = :farmer_id
+                    AND isactive = TRUE
             """),
             {
                 "profile_id": profile_id,

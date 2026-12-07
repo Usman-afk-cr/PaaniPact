@@ -1,5 +1,4 @@
-﻿
-from datetime import datetime
+﻿from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
@@ -41,19 +40,19 @@ def create_booking(
         slot = connection.execute(
             text("""
                 SELECT
-                    A.SlotID,
-                    A.TubewellID,
-                    A.StartTime,
-                    A.EndTime,
-                    A.IsAvailable,
-                    T.HourlyRate,
-                    T.Title
-                FROM dbo.AvailabilitySlots A
-                    WITH (UPDLOCK, HOLDLOCK)
-                INNER JOIN dbo.Tubewells T
-                    ON A.TubewellID = T.TubewellID
-                WHERE A.SlotID = :slot_id
-                  AND T.IsActive = 1
+                    a.slotid,
+                    a.tubewellid,
+                    a.starttime,
+                    a.endtime,
+                    a.isavailable,
+                    t.hourlyrate,
+                    t.title
+                FROM availabilityslots a
+                INNER JOIN tubewells t
+                    ON a.tubewellid = t.tubewellid
+                WHERE a.slotid = :slot_id
+                  AND t.isactive = TRUE
+                FOR UPDATE OF a
             """),
             {"slot_id": data.slot_id}
         ).mappings().first()
@@ -64,13 +63,13 @@ def create_booking(
                 detail="Active tubewell slot not found"
             )
 
-        if not slot["IsAvailable"]:
+        if not slot["isavailable"]:
             raise HTTPException(
                 status_code=409,
                 detail="This availability slot is disabled"
             )
 
-        if slot["StartTime"] <= datetime.now():
+        if slot["starttime"] <= datetime.now():
             raise HTTPException(
                 status_code=400,
                 detail="This time slot is in the past"
@@ -79,10 +78,12 @@ def create_booking(
         # Check existing pending or confirmed bookings.
         existing = connection.execute(
             text("""
-                SELECT TOP 1 BookingID
-                FROM dbo.Bookings WITH (UPDLOCK, HOLDLOCK)
-                WHERE SlotID = :slot_id
-                  AND BookingStatus IN ('Pending', 'Confirmed')
+                SELECT bookingid
+                FROM bookings
+                WHERE slotid = :slot_id
+                  AND bookingstatus IN ('Pending', 'Confirmed')
+                LIMIT 1
+                FOR UPDATE
             """),
             {"slot_id": data.slot_id}
         ).first()
@@ -95,16 +96,15 @@ def create_booking(
 
         booking_id = connection.execute(
             text("""
-                INSERT INTO dbo.Bookings
+                INSERT INTO bookings
                 (
-                    SlotID,
-                    FarmerID,
-                    RequestedStart,
-                    RequestedEnd,
-                    AgreedRate,
-                    BookingStatus
+                    slotid,
+                    farmerid,
+                    requestedstart,
+                    requestedend,
+                    agreedrate,
+                    bookingstatus
                 )
-                OUTPUT INSERTED.BookingID
                 VALUES
                 (
                     :slot_id,
@@ -114,13 +114,14 @@ def create_booking(
                     :agreed_rate,
                     'Pending'
                 )
+                RETURNING bookingid
             """),
             {
                 "slot_id": data.slot_id,
                 "farmer_id": user["user_id"],
-                "start_time": slot["StartTime"],
-                "end_time": slot["EndTime"],
-                "agreed_rate": slot["HourlyRate"]
+                "start_time": slot["starttime"],
+                "end_time": slot["endtime"],
+                "agreed_rate": slot["hourlyrate"]
             }
         ).scalar_one()
 
@@ -128,8 +129,8 @@ def create_booking(
         "message": "Booking request submitted successfully",
         "booking_id": booking_id,
         "slot_id": data.slot_id,
-        "tubewell": slot["Title"],
-        "agreed_hourly_rate": float(slot["HourlyRate"]),
+        "tubewell": slot["title"],
+        "agreed_hourly_rate": float(slot["hourlyrate"]),
         "booking_status": "Pending"
     }
 
@@ -143,27 +144,27 @@ def get_my_bookings(user=Depends(get_current_user)):
         result = connection.execute(
             text("""
                 SELECT
-                    B.BookingID,
-                    B.SlotID,
-                    B.RequestedStart,
-                    B.RequestedEnd,
-                    B.AgreedRate,
-                    B.BookingStatus,
-                    B.CreatedAt,
-                    T.TubewellID,
-                    T.Title AS TubewellTitle,
-                    T.Address,
-                    U.FullName AS OwnerName,
-                    U.Phone AS OwnerPhone
-                FROM dbo.Bookings B
-                INNER JOIN dbo.AvailabilitySlots A
-                    ON B.SlotID = A.SlotID
-                INNER JOIN dbo.Tubewells T
-                    ON A.TubewellID = T.TubewellID
-                INNER JOIN dbo.AppUsers U
-                    ON T.OwnerID = U.UserID
-                WHERE B.FarmerID = :farmer_id
-                ORDER BY B.CreatedAt DESC
+                    b.bookingid,
+                    b.slotid,
+                    b.requestedstart,
+                    b.requestedend,
+                    b.agreedrate,
+                    b.bookingstatus,
+                    b.createdat,
+                    t.tubewellid,
+                    t.title AS tubewelltitle,
+                    t.address,
+                    u.fullname AS ownername,
+                    u.phone AS ownerphone
+                FROM bookings b
+                INNER JOIN availabilityslots a
+                    ON b.slotid = a.slotid
+                INNER JOIN tubewells t
+                    ON a.tubewellid = t.tubewellid
+                INNER JOIN appusers u
+                    ON t.ownerid = u.userid
+                WHERE b.farmerid = :farmer_id
+                ORDER BY b.createdat DESC
             """),
             {"farmer_id": user["user_id"]}
         ).mappings().all()
@@ -183,27 +184,27 @@ def get_owner_bookings(user=Depends(get_current_user)):
         result = connection.execute(
             text("""
                 SELECT
-                    B.BookingID,
-                    B.SlotID,
-                    B.RequestedStart,
-                    B.RequestedEnd,
-                    B.AgreedRate,
-                    B.BookingStatus,
-                    B.CreatedAt,
-                    T.TubewellID,
-                    T.Title AS TubewellTitle,
-                    F.UserID AS FarmerID,
-                    F.FullName AS FarmerName,
-                    F.Phone AS FarmerPhone
-                FROM dbo.Bookings B
-                INNER JOIN dbo.AvailabilitySlots A
-                    ON B.SlotID = A.SlotID
-                INNER JOIN dbo.Tubewells T
-                    ON A.TubewellID = T.TubewellID
-                INNER JOIN dbo.AppUsers F
-                    ON B.FarmerID = F.UserID
-                WHERE T.OwnerID = :owner_id
-                ORDER BY B.CreatedAt DESC
+                    b.bookingid,
+                    b.slotid,
+                    b.requestedstart,
+                    b.requestedend,
+                    b.agreedrate,
+                    b.bookingstatus,
+                    b.createdat,
+                    t.tubewellid,
+                    t.title AS tubewelltitle,
+                    f.userid AS farmerid,
+                    f.fullname AS farmername,
+                    f.phone AS farmerphone
+                FROM bookings b
+                INNER JOIN availabilityslots a
+                    ON b.slotid = a.slotid
+                INNER JOIN tubewells t
+                    ON a.tubewellid = t.tubewellid
+                INNER JOIN appusers f
+                    ON b.farmerid = f.userid
+                WHERE t.ownerid = :owner_id
+                ORDER BY b.createdat DESC
             """),
             {"owner_id": user["user_id"]}
         ).mappings().all()
@@ -228,17 +229,18 @@ def respond_to_booking(
         booking = connection.execute(
             text("""
                 SELECT
-                    B.BookingID,
-                    B.BookingStatus,
-                    B.RequestedStart,
-                    T.OwnerID
-                FROM dbo.Bookings B WITH (UPDLOCK, HOLDLOCK)
-                INNER JOIN dbo.AvailabilitySlots A
-                    ON B.SlotID = A.SlotID
-                INNER JOIN dbo.Tubewells T
-                    ON A.TubewellID = T.TubewellID
-                WHERE B.BookingID = :booking_id
-                  AND T.OwnerID = :owner_id
+                    b.bookingid,
+                    b.bookingstatus,
+                    b.requestedstart,
+                    t.ownerid
+                FROM bookings b
+                INNER JOIN availabilityslots a
+                    ON b.slotid = a.slotid
+                INNER JOIN tubewells t
+                    ON a.tubewellid = t.tubewellid
+                WHERE b.bookingid = :booking_id
+                  AND t.ownerid = :owner_id
+                FOR UPDATE OF b
             """),
             {
                 "booking_id": booking_id,
@@ -252,7 +254,7 @@ def respond_to_booking(
                 detail="Booking not found for this owner"
             )
 
-        if booking["BookingStatus"] != "Pending":
+        if booking["bookingstatus"] != "Pending":
             raise HTTPException(
                 status_code=409,
                 detail="Only pending bookings can be accepted or rejected"
@@ -260,7 +262,7 @@ def respond_to_booking(
 
         if (
             data.decision == "Confirmed"
-            and booking["RequestedStart"] <= datetime.now()
+            and booking["requestedstart"] <= datetime.now()
         ):
             raise HTTPException(
                 status_code=400,
@@ -269,9 +271,9 @@ def respond_to_booking(
 
         connection.execute(
             text("""
-                UPDATE dbo.Bookings
-                SET BookingStatus = :status
-                WHERE BookingID = :booking_id
+                UPDATE bookings
+                SET bookingstatus = :status
+                WHERE bookingid = :booking_id
             """),
             {
                 "status": data.decision,
@@ -299,12 +301,13 @@ def cancel_booking(
         booking = connection.execute(
             text("""
                 SELECT
-                    BookingID,
-                    BookingStatus,
-                    RequestedStart
-                FROM dbo.Bookings WITH (UPDLOCK, HOLDLOCK)
-                WHERE BookingID = :booking_id
-                  AND FarmerID = :farmer_id
+                    bookingid,
+                    bookingstatus,
+                    requestedstart
+                FROM bookings
+                WHERE bookingid = :booking_id
+                  AND farmerid = :farmer_id
+                FOR UPDATE
             """),
             {
                 "booking_id": booking_id,
@@ -318,13 +321,13 @@ def cancel_booking(
                 detail="Booking not found"
             )
 
-        if booking["BookingStatus"] not in ("Pending", "Confirmed"):
+        if booking["bookingstatus"] not in ("Pending", "Confirmed"):
             raise HTTPException(
                 status_code=409,
                 detail="This booking cannot be cancelled"
             )
 
-        if booking["RequestedStart"] <= datetime.now():
+        if booking["requestedstart"] <= datetime.now():
             raise HTTPException(
                 status_code=400,
                 detail="Booking cannot be cancelled after its start time"
@@ -332,9 +335,9 @@ def cancel_booking(
 
         connection.execute(
             text("""
-                UPDATE dbo.Bookings
-                SET BookingStatus = 'Cancelled'
-                WHERE BookingID = :booking_id
+                UPDATE bookings
+                SET bookingstatus = 'Cancelled'
+                WHERE bookingid = :booking_id
             """),
             {"booking_id": booking_id}
         )
@@ -359,16 +362,17 @@ def complete_booking(
         booking = connection.execute(
             text("""
                 SELECT
-                    B.BookingID,
-                    B.BookingStatus,
-                    B.RequestedEnd
-                FROM dbo.Bookings B WITH (UPDLOCK, HOLDLOCK)
-                INNER JOIN dbo.AvailabilitySlots A
-                    ON B.SlotID = A.SlotID
-                INNER JOIN dbo.Tubewells T
-                    ON A.TubewellID = T.TubewellID
-                WHERE B.BookingID = :booking_id
-                  AND T.OwnerID = :owner_id
+                    b.bookingid,
+                    b.bookingstatus,
+                    b.requestedend
+                FROM bookings b
+                INNER JOIN availabilityslots a
+                    ON b.slotid = a.slotid
+                INNER JOIN tubewells t
+                    ON a.tubewellid = t.tubewellid
+                WHERE b.bookingid = :booking_id
+                  AND t.ownerid = :owner_id
+                FOR UPDATE OF b
             """),
             {
                 "booking_id": booking_id,
@@ -382,13 +386,13 @@ def complete_booking(
                 detail="Booking not found for this owner"
             )
 
-        if booking["BookingStatus"] != "Confirmed":
+        if booking["bookingstatus"] != "Confirmed":
             raise HTTPException(
                 status_code=409,
                 detail="Only confirmed bookings can be completed"
             )
 
-        if booking["RequestedEnd"] > datetime.now():
+        if booking["requestedend"] > datetime.now():
             raise HTTPException(
                 status_code=400,
                 detail="Booking cannot be completed before its end time"
@@ -396,9 +400,9 @@ def complete_booking(
 
         connection.execute(
             text("""
-                UPDATE dbo.Bookings
-                SET BookingStatus = 'Completed'
-                WHERE BookingID = :booking_id
+                UPDATE bookings
+                SET bookingstatus = 'Completed'
+                WHERE bookingid = :booking_id
             """),
             {"booking_id": booking_id}
         )
@@ -408,4 +412,3 @@ def complete_booking(
         "booking_id": booking_id,
         "booking_status": "Completed"
     }
-

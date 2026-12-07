@@ -1,5 +1,4 @@
-﻿
-from math import radians, sin, cos, asin, sqrt
+﻿from math import radians, sin, cos, asin, sqrt
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy import text
@@ -41,16 +40,15 @@ def register_tubewell(
     with engine.begin() as connection:
         tubewell_id = connection.execute(
             text("""
-                INSERT INTO dbo.Tubewells
+                INSERT INTO tubewells
                 (
-                    OwnerID,
-                    Title,
-                    Address,
-                    Latitude,
-                    Longitude,
-                    HourlyRate
+                    ownerid,
+                    title,
+                    address,
+                    latitude,
+                    longitude,
+                    hourlyrate
                 )
-                OUTPUT INSERTED.TubewellID
                 VALUES
                 (
                     :owner_id,
@@ -60,6 +58,7 @@ def register_tubewell(
                     :longitude,
                     :hourly_rate
                 )
+                RETURNING tubewellid
             """),
             {
                 "owner_id": user["user_id"],
@@ -92,18 +91,18 @@ def get_my_tubewells(
         result = connection.execute(
             text("""
                 SELECT
-                    TubewellID,
-                    Title,
-                    Address,
-                    Latitude,
-                    Longitude,
-                    HourlyRate,
-                    VerificationStatus,
-                    IsActive,
-                    CreatedAt
-                FROM dbo.Tubewells
-                WHERE OwnerID = :owner_id
-                ORDER BY CreatedAt DESC
+                    tubewellid,
+                    title,
+                    address,
+                    latitude,
+                    longitude,
+                    hourlyrate,
+                    verificationstatus,
+                    isactive,
+                    createdat
+                FROM tubewells
+                WHERE ownerid = :owner_id
+                ORDER BY createdat DESC
             """),
             {"owner_id": user["user_id"]}
         ).mappings().all()
@@ -129,17 +128,17 @@ def update_tubewell(
     with engine.begin() as connection:
         result = connection.execute(
             text("""
-                UPDATE dbo.Tubewells
+                UPDATE tubewells
                 SET
-                    Title = :title,
-                    Address = :address,
-                    Latitude = :latitude,
-                    Longitude = :longitude,
-                    HourlyRate = :hourly_rate
+                    title = :title,
+                    address = :address,
+                    latitude = :latitude,
+                    longitude = :longitude,
+                    hourlyrate = :hourly_rate
                 WHERE
-                    TubewellID = :tubewell_id
-                    AND OwnerID = :owner_id
-                    AND IsActive = 1
+                    tubewellid = :tubewell_id
+                    AND ownerid = :owner_id
+                    AND isactive = TRUE
             """),
             {
                 "title": data.title.strip(),
@@ -188,17 +187,17 @@ def update_tubewell_availability(
             detail="Availability must be Available, Unavailable or Under maintenance"
         )
 
-    is_active = 1 if availability == "Available" else 0
+    is_active = availability == "Available"
 
     with engine.begin() as connection:
         result = connection.execute(
             text("""
-                UPDATE dbo.Tubewells
-                SET IsActive = :is_active
+                UPDATE tubewells
+                SET isactive = :is_active
                 WHERE
-                    TubewellID = :tubewell_id
+                    tubewellid = :tubewell_id
                     AND (
-                        OwnerID = :owner_id
+                        ownerid = :owner_id
                         OR :is_admin = 1
                     )
             """),
@@ -220,7 +219,7 @@ def update_tubewell_availability(
         "message": "Tubewell availability updated successfully",
         "tubewell_id": tubewell_id,
         "availability": availability,
-        "is_active": bool(is_active)
+        "is_active": is_active
     }
 
 
@@ -238,12 +237,12 @@ def deactivate_tubewell(
     with engine.begin() as connection:
         result = connection.execute(
             text("""
-                UPDATE dbo.Tubewells
-                SET IsActive = 0
+                UPDATE tubewells
+                SET isactive = FALSE
                 WHERE
-                    TubewellID = :tubewell_id
-                    AND OwnerID = :owner_id
-                    AND IsActive = 1
+                    tubewellid = :tubewell_id
+                    AND ownerid = :owner_id
+                    AND isactive = TRUE
             """),
             {
                 "tubewell_id": tubewell_id,
@@ -274,7 +273,7 @@ def calculate_distance(lat1, lon1, lat2, lon2):
     earth_radius = 6371
 
     lat1 = radians(float(lat1))
-    lon1 = radians(float(lon1))
+    lon1 = radians(float(lat1)) if False else radians(float(lon1))
 
     lat2 = radians(float(lat2))
     lon2 = radians(float(lon2))
@@ -311,15 +310,15 @@ def find_nearby_tubewells(
     # Fetch active and verified tubewells
     query = text("""
         SELECT
-            TubewellID,
-            Title,
-            Address,
-            Latitude,
-            Longitude,
-            HourlyRate,
-            VerificationStatus
-        FROM dbo.Tubewells
-        WHERE IsActive = 1
+            tubewellid,
+            title,
+            address,
+            latitude,
+            longitude,
+            hourlyrate,
+            verificationstatus
+        FROM tubewells
+        WHERE isactive = TRUE
     """)
 
     with engine.connect() as connection:
@@ -333,11 +332,11 @@ def find_nearby_tubewells(
         distance = calculate_distance(
             latitude,
             longitude,
-            well["Latitude"],
-            well["Longitude"]
+            well["latitude"],
+            well["longitude"]
         )
 
-        hourly_rate = float(well["HourlyRate"])
+        hourly_rate = float(well["hourlyrate"])
 
         # Radius filter
         if distance > radius_km:
@@ -351,14 +350,14 @@ def find_nearby_tubewells(
             continue
 
         nearby_results.append({
-            "TubewellID": well["TubewellID"],
-            "Title": well["Title"],
-            "Address": well["Address"],
-            "Latitude": float(well["Latitude"]),
-            "Longitude": float(well["Longitude"]),
+            "TubewellID": well["tubewellid"],
+            "Title": well["title"],
+            "Address": well["address"],
+            "Latitude": float(well["latitude"]),
+            "Longitude": float(well["longitude"]),
             "HourlyRate": hourly_rate,
             "DistanceKM": round(distance, 2),
-            "VerificationStatus": well["VerificationStatus"]
+            "VerificationStatus": well["verificationstatus"]
         })
 
     # Sort nearest tubewells first
@@ -377,8 +376,6 @@ def find_nearby_tubewells(
     }
 
 
-
-
 # =========================================
 # 7. GET SINGLE TUBEWELL DETAILS
 # Accessible to authenticated farmers and owners
@@ -393,18 +390,18 @@ def get_tubewell_details(
         result = connection.execute(
             text("""
                 SELECT
-                    TubewellID,
-                    Title,
-                    Address,
-                    Latitude,
-                    Longitude,
-                    HourlyRate,
-                    VerificationStatus,
-                    IsActive,
-                    CreatedAt
-                FROM dbo.Tubewells
-                WHERE TubewellID = :tubewell_id
-                  AND IsActive = 1
+                    tubewellid,
+                    title,
+                    address,
+                    latitude,
+                    longitude,
+                    hourlyrate,
+                    verificationstatus,
+                    isactive,
+                    createdat
+                FROM tubewells
+                WHERE tubewellid = :tubewell_id
+                  AND isactive = TRUE
             """),
             {"tubewell_id": tubewell_id}
         ).mappings().first()

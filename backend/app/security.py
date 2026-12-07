@@ -1,4 +1,3 @@
-
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -71,22 +70,22 @@ def get_current_user(
     with engine.connect() as connection:
         result = connection.execute(
             text("""
-                SELECT UserID, FullName, Email, Role, IsActive
-                FROM AppUsers
-                WHERE UserID = :user_id
+                SELECT userid, fullname, email, role, isactive
+                FROM appusers
+                WHERE userid = :user_id
             """),
             {"user_id": user_id}
         ).mappings().first()
 
-    if not result or not result["IsActive"]:
+    if not result or not result["isactive"]:
         raise HTTPException(
             status_code=401,
             detail="User account is inactive or does not exist"
         )
 
     return {
-        "user_id": result["UserID"],
-        "full_name": result["FullName"],
-        "email": result["Email"],
-        "role": result["Role"]
+        "user_id": result["userid"],
+        "full_name": result["fullname"],
+        "email": result["email"],
+        "role": result["role"]
     }

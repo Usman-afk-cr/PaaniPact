@@ -40,11 +40,11 @@ def check_overlap(connection, tubewell_id, start_time, end_time,
                   exclude_slot_id=None):
 
     sql = """
-        SELECT TOP 1 SlotID
-        FROM dbo.AvailabilitySlots WITH (UPDLOCK, HOLDLOCK)
-        WHERE TubewellID = :tubewell_id
-          AND StartTime < :end_time
-          AND EndTime > :start_time
+        SELECT slotid
+        FROM availabilityslots
+        WHERE tubewellid = :tubewell_id
+          AND starttime < :end_time
+          AND endtime > :start_time
     """
 
     params = {
@@ -54,8 +54,10 @@ def check_overlap(connection, tubewell_id, start_time, end_time,
     }
 
     if exclude_slot_id is not None:
-        sql += " AND SlotID <> :exclude_slot_id"
+        sql += " AND slotid <> :exclude_slot_id"
         params["exclude_slot_id"] = exclude_slot_id
+
+    sql += " LIMIT 1 FOR UPDATE"
 
     existing = connection.execute(text(sql), params).first()
 
@@ -69,10 +71,11 @@ def check_overlap(connection, tubewell_id, start_time, end_time,
 def check_active_booking(connection, slot_id):
     booking = connection.execute(
         text("""
-            SELECT TOP 1 BookingID
-            FROM dbo.Bookings
-            WHERE SlotID = :slot_id
-              AND BookingStatus IN ('Pending', 'Confirmed')
+            SELECT bookingid
+            FROM bookings
+            WHERE slotid = :slot_id
+              AND bookingstatus IN ('Pending', 'Confirmed')
+            LIMIT 1
         """),
         {"slot_id": slot_id}
     ).first()
@@ -98,11 +101,12 @@ def create_availability(
         # Lock and verify tubewell ownership
         well = connection.execute(
             text("""
-                SELECT TubewellID
-                FROM dbo.Tubewells WITH (UPDLOCK, HOLDLOCK)
-                WHERE TubewellID = :tubewell_id
-                  AND OwnerID = :owner_id
-                  AND IsActive = 1
+                SELECT tubewellid
+                FROM tubewells
+                WHERE tubewellid = :tubewell_id
+                  AND ownerid = :owner_id
+                  AND isactive = TRUE
+                FOR UPDATE
             """),
             {
                 "tubewell_id": data.tubewell_id,
@@ -125,11 +129,11 @@ def create_availability(
 
         slot_id = connection.execute(
             text("""
-                INSERT INTO dbo.AvailabilitySlots
-                    (TubewellID, StartTime, EndTime, IsAvailable)
-                OUTPUT INSERTED.SlotID
+                INSERT INTO availabilityslots
+                    (tubewellid, starttime, endtime, isavailable)
                 VALUES
-                    (:tubewell_id, :start_time, :end_time, 1)
+                    (:tubewell_id, :start_time, :end_time, TRUE)
+                RETURNING slotid
             """),
             {
                 "tubewell_id": data.tubewell_id,
@@ -154,17 +158,17 @@ def get_my_availability(user=Depends(get_current_user)):
         result = connection.execute(
             text("""
                 SELECT
-                    A.SlotID,
-                    A.TubewellID,
-                    T.Title AS TubewellTitle,
-                    A.StartTime,
-                    A.EndTime,
-                    A.IsAvailable
-                FROM dbo.AvailabilitySlots A
-                INNER JOIN dbo.Tubewells T
-                    ON A.TubewellID = T.TubewellID
-                WHERE T.OwnerID = :owner_id
-                ORDER BY A.StartTime DESC
+                    a.slotid,
+                    a.tubewellid,
+                    t.title AS tubewelltitle,
+                    a.starttime,
+                    a.endtime,
+                    a.isavailable
+                FROM availabilityslots a
+                INNER JOIN tubewells t
+                    ON a.tubewellid = t.tubewellid
+                WHERE t.ownerid = :owner_id
+                ORDER BY a.starttime DESC
             """),
             {"owner_id": user["user_id"]}
         ).mappings().all()
@@ -185,24 +189,23 @@ def get_tubewell_availability(
         result = connection.execute(
             text("""
                 SELECT
-                    A.SlotID,
-                    A.TubewellID,
-                    A.StartTime,
-                    A.EndTime
-                FROM dbo.AvailabilitySlots A
-                INNER JOIN dbo.Tubewells T
-                    ON A.TubewellID = T.TubewellID
-                WHERE A.TubewellID = :tubewell_id
-                  AND A.IsAvailable = 1
-                  AND T.IsActive = 1
-
+                    a.slotid,
+                    a.tubewellid,
+                    a.starttime,
+                    a.endtime
+                FROM availabilityslots a
+                INNER JOIN tubewells t
+                    ON a.tubewellid = t.tubewellid
+                WHERE a.tubewellid = :tubewell_id
+                  AND a.isavailable = TRUE
+                  AND t.isactive = TRUE
                   AND NOT EXISTS (
                       SELECT 1
-                      FROM dbo.Bookings B
-                      WHERE B.SlotID = A.SlotID
-                        AND B.BookingStatus IN ('Pending', 'Confirmed')
+                      FROM bookings b
+                      WHERE b.slotid = a.slotid
+                        AND b.bookingstatus IN ('Pending', 'Confirmed')
                   )
-                ORDER BY A.StartTime ASC
+                ORDER BY a.starttime ASC
             """),
             {
                 "tubewell_id": tubewell_id,
@@ -232,19 +235,20 @@ def update_availability(
 
         slot = connection.execute(
             text("""
-                SELECT A.SlotID, A.TubewellID
-                FROM dbo.AvailabilitySlots A WITH (UPDLOCK, HOLDLOCK)
-                INNER JOIN dbo.Tubewells T
-                    ON A.TubewellID = T.TubewellID
-                WHERE A.SlotID = :slot_id
-                  AND T.OwnerID = :owner_id
-                  AND T.IsActive = 1
+                SELECT a.slotid, a.tubewellid
+                FROM availabilityslots a
+                INNER JOIN tubewells t
+                    ON a.tubewellid = t.tubewellid
+                WHERE a.slotid = :slot_id
+                  AND t.ownerid = :owner_id
+                  AND t.isactive = TRUE
+                FOR UPDATE OF a
             """),
             {
                 "slot_id": slot_id,
                 "owner_id": user["user_id"]
             }
-        ).first()
+        ).mappings().first()
 
         if not slot:
             raise HTTPException(
@@ -256,7 +260,7 @@ def update_availability(
 
         check_overlap(
             connection,
-            slot.TubewellID,
+            slot["tubewellid"],
             data.start_time,
             data.end_time,
             exclude_slot_id=slot_id
@@ -264,16 +268,16 @@ def update_availability(
 
         connection.execute(
             text("""
-                UPDATE dbo.AvailabilitySlots
-                SET StartTime = :start_time,
-                    EndTime = :end_time,
-                    IsAvailable = :is_available
-                WHERE SlotID = :slot_id
+                UPDATE availabilityslots
+                SET starttime = :start_time,
+                    endtime = :end_time,
+                    isavailable = :is_available
+                WHERE slotid = :slot_id
             """),
             {
                 "start_time": data.start_time,
                 "end_time": data.end_time,
-                "is_available": data.is_available,
+                "is_available": bool(data.is_available),
                 "slot_id": slot_id
             }
         )
@@ -297,13 +301,14 @@ def delete_availability(
 
         slot = connection.execute(
             text("""
-                SELECT A.SlotID
-                FROM dbo.AvailabilitySlots A WITH (UPDLOCK, HOLDLOCK)
-                INNER JOIN dbo.Tubewells T
-                    ON A.TubewellID = T.TubewellID
-                WHERE A.SlotID = :slot_id
-                  AND T.OwnerID = :owner_id
-                  AND T.IsActive = 1
+                SELECT a.slotid
+                FROM availabilityslots a
+                INNER JOIN tubewells t
+                    ON a.tubewellid = t.tubewellid
+                WHERE a.slotid = :slot_id
+                  AND t.ownerid = :owner_id
+                  AND t.isactive = TRUE
+                FOR UPDATE OF a
             """),
             {
                 "slot_id": slot_id,
@@ -321,9 +326,9 @@ def delete_availability(
 
         connection.execute(
             text("""
-                UPDATE dbo.AvailabilitySlots
-                SET IsAvailable = 0
-                WHERE SlotID = :slot_id
+                UPDATE availabilityslots
+                SET isavailable = FALSE
+                WHERE slotid = :slot_id
             """),
             {"slot_id": slot_id}
         )
