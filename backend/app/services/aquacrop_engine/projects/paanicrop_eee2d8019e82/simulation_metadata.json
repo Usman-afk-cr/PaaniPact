@@ -1,0 +1,34 @@
+{
+  "project_id": "paanicrop_eee2d8019e82",
+  "engine": "FAO AquaCrop 7.3",
+  "crop": "Wheat",
+  "crop_file": "Wheat.CRO",
+  "soil_profile": "Loam",
+  "soil_file": "PaaniPact_User.SOL",
+  "irrigation_template": "PaaniPact_Wheat",
+  "management_template": "PaaniPact_Wheat",
+  "latitude": 33.52254,
+  "longitude": 73.17341,
+  "location_label": "Farm location",
+  "simulation_start_date": "2026-10-21",
+  "sowing_date": "2026-10-21",
+  "simulation_end_date": "2026-11-29",
+  "sowing_day_of_year": 294,
+  "weather": {
+    "source": "Open-Meteo Historical Weather API",
+    "latitude": 33.497364,
+    "longitude": 73.180695,
+    "elevation": 524.0,
+    "timezone": "Asia/Karachi",
+    "start_date": "2026-10-21",
+    "end_date": "2026-11-29",
+    "record_count": 40,
+    "retrieved_at_utc": "2026-11-30T10:05:36.986523+00:00",
+    "files": [
+      "PaaniPactWeather.Tnx",
+      "PaaniPactWeather.ETo",
+      "PaaniPactWeather.PLU",
+      "PaaniPactWeather.CLI"
+    ]
+  }
+}
