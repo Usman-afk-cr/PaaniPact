@@ -2,12 +2,12 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
     "frontend": {
-      "root": "frontend/",
+      "root": "frontend",
       "framework": "vite"
     },
     "backend": {
-      "root": "backend/",
-      "entrypoint": "app.main:app"
+      "root": "backend",
+      "framework": "fastapi"
     }
   },
   "rewrites": [
