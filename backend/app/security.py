@@ -72,7 +72,7 @@ def get_current_user(
         result = connection.execute(
             text("""
                 SELECT UserID, FullName, Email, Role, IsActive
-                FROM dbo.AppUsers
+                FROM AppUsers
                 WHERE UserID = :user_id
             """),
             {"user_id": user_id}
