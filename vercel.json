@@ -6,13 +6,12 @@
       "framework": "vite"
     },
     "backend": {
-      "root": "backend",
-      "framework": "fastapi"
+      "root": "backend"
     }
   },
   "rewrites": [
     {
-      "source": "/api/:path*",
+      "source": "/api/(.*)",
       "destination": {
         "service": "backend"
       }
